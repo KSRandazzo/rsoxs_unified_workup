@@ -8,10 +8,102 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 import struct
 import tempfile
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+FIGURE_METADATA_KEY = "rsoxs_unified_workup.figure"
+
+
+def _figure_context(figure):
+    """Keep existing figure/axis titles as display-only naming context."""
+    title = getattr(figure, "_suptitle", None)
+    titles = [title.get_text()] if title is not None else []
+    titles.extend(axis.get_title() for axis in figure.axes)
+    return " | ".join(dict.fromkeys(text.strip() for text in titles if text.strip()))
+
+
+def show_named_figure(figure, name, *, context=None):
+    """Display one figure with an archive name in its notebook output metadata.
+
+    This changes no artists, titles, data, or PNG rendering options. In the
+    inline backend, metadata travels with the PNG rather than relying on cell
+    numbers, live figures, stream markers, or notebook execution order.
+    """
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("Figure name must be a nonempty string")
+    if context is not None and not isinstance(context, str):
+        raise ValueError("Figure context must be a string or None")
+    info = {
+        "name": name.strip(),
+        "context": _figure_context(figure) if context is None else context.strip(),
+    }
+    figure.set_label(info["name"])
+    # Agg/GUI/script callers retain their existing plt.show behavior.
+    import matplotlib
+    import matplotlib.pyplot as plt
+    if "inline" not in str(matplotlib.get_backend()).casefold():
+        plt.show()
+        return info
+
+    from IPython.display import display
+    from matplotlib_inline.backend_inline import InlineBackend, _fetch_figure_metadata, show
+    metadata = dict(_fetch_figure_metadata(figure) or {})
+    metadata[FIGURE_METADATA_KEY] = info
+    display(figure, metadata=metadata)
+    # Match inline plt.show's close setting and prevent duplicate end-cell PNGs.
+    if InlineBackend.instance().close_figures:
+        plt.close(figure)
+    # With close_figures=False, leave the figure open but remove this one
+    # already-displayed image from the inline end-cell redraw queue.
+    show._to_draw = [queued for queued in show._to_draw if queued is not figure]
+    if not show._to_draw:
+        show._draw_called = False
+    return info
+
+
+def _filename_slug(value, limit):
+    value = value.replace("°", "deg").replace("χ", "chi")
+    ascii_value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", ascii_value).strip("-_").lower()
+    if len(slug) > limit:
+        digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
+        slug = slug[:limit - 10].rstrip("-_") + "--" + digest
+    return slug
+
+
+def _figure_filename(output, used_filenames, cell_number, output_number):
+    info = output.get("metadata", {}).get(FIGURE_METADATA_KEY)
+    if info is None:
+        stem = f"cell_{cell_number:03d}_output_{output_number:03d}"
+        description = {"figure_name": None, "figure_context": None,
+                       "naming_source": "legacy_cell_output"}
+    else:
+        if not isinstance(info, dict) or not isinstance(info.get("name"), str) or not info["name"].strip():
+            raise ValueError(f"Invalid figure-name metadata in notebook cell {cell_number}")
+        context = info.get("context", "")
+        if not isinstance(context, str):
+            raise ValueError(f"Invalid figure context in notebook cell {cell_number}")
+        name = info["name"].strip()
+        stem = _filename_slug(name, 65)
+        if not stem:
+            raise ValueError(f"Figure name has no filename-safe characters in cell {cell_number}")
+        context_slug = _filename_slug(context, 105)
+        if context_slug:
+            stem += "__" + context_slug
+        description = {"figure_name": name, "figure_context": context,
+                       "naming_source": "output_metadata"}
+    filename = stem + ".png"
+    occurrence = 2
+    while filename.casefold() in used_filenames:
+        filename = f"{stem}--{occurrence:02d}.png"
+        occurrence += 1
+    used_filenames.add(filename.casefold())
+    return filename, description
 
 
 def _text(value):
@@ -64,6 +156,7 @@ def _check_notebook_export(notebook, paths):
 def _png_outputs(notebook):
     figures = []
     other_rich_outputs = []
+    used_filenames = set()
     for cell_number, cell in enumerate(notebook["cells"], 1):
         for output_number, output in enumerate(cell.get("outputs", []), 1):
             data = output.get("data", {})
@@ -86,9 +179,10 @@ def _png_outputs(notebook):
             width, height = struct.unpack(">II", png[16:24])
             if not width or not height:
                 raise ValueError(f"Invalid PNG dimensions in notebook cell {cell_number}")
-            filename = f"cell_{cell_number:03d}_output_{output_number:03d}.png"
+            filename, naming = _figure_filename(output, used_filenames, cell_number, output_number)
             figures.append((png, {
                 "filename": filename,
+                **naming,
                 "cell_number": cell_number,
                 "cell_id": cell.get("id"),
                 "execution_count": cell.get("execution_count"),

@@ -1,4 +1,5 @@
 import matplotlib.pyplot as plt
+from rsoxs_unified_workup.figures import show_named_figure
 import numpy as np
 from matplotlib.colors import LogNorm
 from matplotlib.patches import Circle, Patch, Wedge
@@ -144,7 +145,7 @@ def plot_raw_frames(
                 fontsize=16,
             )
 
-            plt.show()
+            show_named_figure(fig, "raw-detector-frame-review")
             plt.close(fig)
 
 
@@ -221,7 +222,7 @@ def plot_dark_histograms(
             f"upper {100 - upper_percentile:g}% excluded"
         )
 
-        plt.show()
+        show_named_figure(fig, "dark-frame-histograms")
         plt.close(fig)
 
     return cutoffs
@@ -277,7 +278,7 @@ def plot_dark_masks(scans, dark_masks):
         fontsize=16,
     )
 
-    plt.show()
+    show_named_figure(fig, "dark-hot-pixel-mask-review")
     plt.close(fig)
 
 
@@ -368,7 +369,7 @@ def plot_static_mask_overlays(
         fontsize=16,
     )
 
-    plt.show()
+    show_named_figure(fig, "static-detector-mask-review")
     plt.close(fig)
 
 
@@ -487,7 +488,7 @@ def plot_saturation_overlays(
             fontsize=16,
         )
 
-        plt.show()
+        show_named_figure(fig, "pairwise-saturation-mask-review")
         plt.close(fig)
 
 
@@ -633,7 +634,7 @@ def plot_center_mask_review(
                 fontsize=16,
             )
 
-            plt.show()
+            show_named_figure(fig, "beam-center-mask-geometry-review")
             plt.close(fig)
 
 
@@ -719,7 +720,7 @@ def plot_final_masked_frames(
         fontsize=16,
     )
 
-    plt.show()
+    show_named_figure(fig, "final-detector-mask-review")
     plt.close(fig)
 
 
@@ -920,7 +921,7 @@ def plot_beam_center_fit(fit_result, scan_record):
             fontsize=15,
         )
 
-        plt.show()
+        show_named_figure(fig, "beam-center-fit-search-review")
         plt.close(fig)
 
 
@@ -1059,7 +1060,7 @@ def plot_integration_review(scan_record, processing):
                 fontsize=15,
             )
 
-            plt.show()
+            show_named_figure(fig, "final-integration-review")
             plt.close(fig)
 
 
@@ -1181,7 +1182,7 @@ def plot_dark_integration_review(
                 fontsize=15,
             )
 
-            plt.show()
+            show_named_figure(fig, "dark-integration-and-subtraction-review")
             plt.close(fig)
 
 
@@ -1265,7 +1266,7 @@ def plot_normalization_review(scans, processing):
                 fontsize=15,
             )
 
-            plt.show()
+            show_named_figure(fig, "ring-normalization-review")
             plt.close(fig)
 
 
@@ -1310,7 +1311,7 @@ def plot_flux_correction_review(scans, processing):
             fontsize=15,
         )
 
-        plt.show()
+        show_named_figure(fig, "incident-flux-monitor-review")
         plt.close(fig)
 
     energy_values = first_result["flux_corrected"].energy.values
@@ -1373,7 +1374,7 @@ def plot_flux_correction_review(scans, processing):
                 fontsize=15,
             )
 
-            plt.show()
+            show_named_figure(fig, "flux-corrected-integration-review")
             plt.close(fig)
 
 
@@ -1452,7 +1453,7 @@ def plot_sector_anisotropy_review(
                 fontsize=16,
             )
 
-            plt.show()
+            show_named_figure(fig, "sector-anisotropy-maps")
             plt.close(fig)
 
 
@@ -1608,7 +1609,7 @@ def plot_anisotropy_sector_overlays(
                 fontsize=16,
             )
 
-            plt.show()
+            show_named_figure(fig, "parallel-perpendicular-sector-overlay-review")
             plt.close(fig)
 
 
@@ -1721,7 +1722,7 @@ def plot_aggregate_anisotropy_comparison(
                 fontsize=16,
             )
 
-            plt.show()
+            show_named_figure(fig, "aggregate-anisotropy-comparison")
             plt.close(fig)
 
 
@@ -1892,7 +1893,7 @@ def plot_pointwise_anisotropy_review(
                         fontsize=15,
                     )
 
-                    plt.show()
+                    show_named_figure(fig, "pointwise-anisotropy-map-and-input-review")
                     plt.close(fig)
 
 
@@ -1997,7 +1998,7 @@ def plot_chi_averaged_pointwise_review(
                     f"Method 1: Mean pointwise anisotropy\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
-                plt.show()
+                show_named_figure(fig, "chi-averaged-pointwise-anisotropy-maps")
                 plt.close(fig)
 
 
@@ -2112,7 +2113,7 @@ def plot_sector_averaged_anisotropy_review(
                     f"Method 2: Mean sector anisotropy\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
-                plt.show()
+                show_named_figure(fig, "sector-averaged-anisotropy-maps")
                 plt.close(fig)
 
 
@@ -2238,7 +2239,7 @@ def plot_global_intensity_ratio_review(
                     f"Method 3: Global intensity-ratio anisotropy\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
-                plt.show()
+                show_named_figure(fig, "global-intensity-ratio-anisotropy-maps")
                 plt.close(fig)
 
 
@@ -2305,7 +2306,7 @@ def plot_anisotropy_method_comparison(
                     f"Comparison of anisotropy methods\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
-                plt.show()
+                show_named_figure(fig, "anisotropy-estimator-comparison")
                 plt.close(fig)
 
 
@@ -2428,7 +2429,7 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
                 f"Scan {record['scan_id']}: {record['sample_name']}\n"
                 "Q capped; no ring normalization; logarithmic display"
             )
-            plt.show()
+            show_named_figure(fig, "flux-corrected-ring-mean-intensity-review")
             plt.close(fig)
 
 
@@ -2576,7 +2577,7 @@ def plot_angular_anisotropy_fit_review(
                 f"RMSE={result['rmse']:.4g}; R²={result['r_squared']:.4g}"
                 f"{parameter_text}"
             )
-            plt.show()
+            show_named_figure(fig, "angular-sinusoid-fit-review")
             plt.close(fig)
 
 
@@ -2693,7 +2694,7 @@ def plot_angular_model_comparison_review(
                 f"R2={result['r_squared']:.4g}; RMSE={result['rmse']:.4g}; "
                 f"BIC improvement over constant={result['delta_bic_vs_constant']:.2f}"
             )
-            plt.show()
+            show_named_figure(fig, "angular-model-comparison-review")
             plt.close(fig)
 
 
@@ -2867,7 +2868,7 @@ def plot_angular_anisotropy_input_review(
                 f"q-bin centers={q_values[0]:.8g} to {q_values[-1]:.8g} Å⁻¹; "
                 "same complete chi support for all traces"
             )
-            plt.show()
+            show_named_figure(fig, "angular-fit-input-and-sector-stitching-review")
             plt.close(fig)
 
 
@@ -3019,7 +3020,7 @@ def plot_angular_waveform_comparison_review(
                 f"{int(used.sum())} common finite chi bins\n"
                 "Offset, amplitude, and phase fitted for each shape; curves predict across gaps only"
             )
-            plt.show()
+            show_named_figure(fig, "angular-sinusoid-versus-triangle-review")
             plt.close(fig)
 
 
@@ -3294,7 +3295,7 @@ def plot_angular_anisotropy_map_review(
                 f"{window_description}"
                 "Fit-quality maps accompany the parameters; phase colors are circular"
             )
-            plt.show()
+            show_named_figure(fig, "angular-sinusoid-parameter-and-quality-maps")
             plt.close(fig)
 
 
@@ -3325,7 +3326,7 @@ def plot_pointwise_energy_diagnostics(summary_results, normalization_mode="half_
                          "Measured pointwise A only; no periodic fitting or smoothing")
             if not dataset.attrs["require_complete_q_range"]:
                 print(f"{pair_id}: partial q windows allowed; inspect the coverage plot when selecting energies.")
-            plt.show()
+            show_named_figure(fig, "pointwise-anisotropy-energy-diagnostics")
             plt.close(fig)
 
 
@@ -3358,7 +3359,7 @@ def plot_anisotropy_robustness_overview(
             fig.colorbar(image, ax=axes.tolist(), label="Anisotropy", shrink=0.85)
             fig.suptitle(f"{pair_id}; {normalization_mode}\n"
                          "Data-derived estimators: check features/coverage, not exact equality")
-            plt.show()
+            show_named_figure(fig, "anisotropy-estimator-robustness-overview")
             plt.close(fig)
 
 
@@ -3498,5 +3499,5 @@ def plot_absolute_pointwise_energy_review(
                 f"Requested q={requested[0]:g}–{requested[1]:g} Å⁻¹; {selected_count} native bins\n"
                 "Absolute value before angular averaging; no smoothing or missing-data filling"
             )
-            plt.show()
+            show_named_figure(fig, "absolute-pointwise-anisotropy-energy-summary")
             plt.close(fig)
