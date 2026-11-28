@@ -11,8 +11,10 @@ from rsoxs_unified_workup.config import (
 )
 
 
-def review_energy_indices(scan_record, processing, energy_values):
-    """Select frames nearest the requested review energies, in eV."""
+def review_energy_indices(scan_record, processing, energy_values, *, report_selection=True):
+    """Select review frames; optional quiet reporting never skips validation."""
+    if not isinstance(report_selection, (bool, np.bool_)):
+        raise ValueError("report_selection must be boolean")
     available = np.asarray(energy_values, dtype=float)
 
     if (
@@ -72,11 +74,16 @@ def review_energy_indices(scan_record, processing, energy_values):
     for energy in requested:
         index = int(np.argmin(np.abs(available - energy)))
 
-        print(
-            f"Scan {scan_record['scan_id']}: "
-            f"requested {energy:g} eV "
-            f"-> selected {available[index]:g} eV"
-        )
+        if report_selection:
+            polarization = scan_record.get("polarization_deg")
+            polarization_label = (
+                f", polarization={polarization:g}°" if polarization is not None else ""
+            )
+            print(
+                f"Scan {scan_record['scan_id']}{polarization_label}: "
+                f"requested {energy:g} eV "
+                f"-> selected {available[index]:g} eV"
+            )
 
         if index not in indices:
             indices.append(index)
@@ -1718,6 +1725,19 @@ def plot_aggregate_anisotropy_comparison(
             plt.close(fig)
 
 
+def symmetric_anisotropy_limits(vmax):
+    """Validate a display-only A limit and return (-vmax, vmax)."""
+    if (
+        isinstance(vmax, (bool, np.bool_))
+        or not isinstance(vmax, (int, float, np.integer, np.floating))
+        or not np.isfinite(vmax)
+        or vmax <= 0
+    ):
+        raise ValueError("Anisotropy VMAX must be a positive, finite number")
+    vmax = float(vmax)
+    return -vmax, vmax
+
+
 def plot_pointwise_anisotropy_review(
     scans,
     pointwise_results,
@@ -1727,6 +1747,8 @@ def plot_pointwise_anisotropy_review(
 ):
 
     """Review stitched pointwise anisotropy maps."""
+    _, anisotropy_limit = symmetric_anisotropy_limits(anisotropy_limit)
+    _, difference_limit = symmetric_anisotropy_limits(difference_limit)
     first_scan = next(iter(scans.values()))
 
     for mode, pair_results in pointwise_results.items():
@@ -1882,6 +1904,7 @@ def plot_chi_averaged_pointwise_review(
     anisotropy_limit=0.15,
 ):
     """Verify and review chi-averaged pointwise anisotropy per pair."""
+    _, anisotropy_limit = symmetric_anisotropy_limits(anisotropy_limit)
     for mode, pair_results in averaged_results.items():
         for pair_id, result in pair_results.items():
             scan_record = next(
@@ -3311,6 +3334,7 @@ def plot_anisotropy_robustness_overview(
     normalization_mode="half_ring", energy_markers_ev=None, anisotropy_limit=0.15,
 ):
     """Compare all energies before fitting; different estimators need not agree exactly."""
+    vmin, vmax = symmetric_anisotropy_limits(anisotropy_limit)
     methods = (("Mean pointwise A", pointwise_averaged_results),
                ("Mean sector A", sector_averaged_results),
                ("Global intensity-ratio A", global_results))
@@ -3327,11 +3351,11 @@ def plot_anisotropy_robustness_overview(
                 for coordinate in ("energy", "q"):
                     np.testing.assert_array_equal(values[coordinate], reference[coordinate])
                 image = axis.pcolormesh(values.q, values.energy, np.ma.masked_invalid(values.values),
-                                       shading="nearest", cmap="coolwarm", vmin=-anisotropy_limit, vmax=anisotropy_limit)
+                                       shading="nearest", cmap="coolwarm", vmin=vmin, vmax=vmax)
                 for energy in energy_markers_ev or []:
                     axis.axhline(energy, color="white", linestyle=":", linewidth=1)
                 axis.set(xlabel="q (Å⁻¹)", ylabel="Energy (eV)", title=label)
-                fig.colorbar(image, ax=axis, label="Anisotropy")
+            fig.colorbar(image, ax=axes.tolist(), label="Anisotropy", shrink=0.85)
             fig.suptitle(f"{pair_id}; {normalization_mode}\n"
                          "Data-derived estimators: check features/coverage, not exact equality")
             plt.show()
@@ -3342,9 +3366,15 @@ def refresh_selected_energy_reviews(
     configuration, scans, pointwise_results, pointwise_averaged_results,
     sector_results, sector_averaged_results, global_results,
     normalization_mode="half_ring", include_image_reviews=True,
-    saturation_masks=None,
+    saturation_masks=None, anisotropy_limit=None,
 ):
-    """Refresh selected-energy figures without loading, integrating, or fitting."""
+    """Refresh plots only; an optional symmetric A limit overrides map defaults."""
+    map_limits = {}
+    sector_limits = {}
+    if anisotropy_limit is not None:
+        vmin, vmax = symmetric_anisotropy_limits(anisotropy_limit)
+        map_limits = {"anisotropy_limit": vmax}
+        sector_limits = {"vmin": vmin, "vmax": vmax}
     processing = configuration["processing"]
     if include_image_reviews:
         plot_raw_frames(scans, processing)
@@ -3358,10 +3388,11 @@ def refresh_selected_energy_reviews(
         plot_normalization_review(scans, processing)
         plot_flux_correction_review(scans, processing)
     plot_ring_mean_intensity_review(scans, processing)
-    plot_pointwise_anisotropy_review(scans, pointwise_results, processing)
+    plot_pointwise_anisotropy_review(scans, pointwise_results, processing, **map_limits)
     plot_chi_averaged_pointwise_review(scans, pointwise_results,
-                                     {normalization_mode: pointwise_averaged_results[normalization_mode]}, processing)
-    plot_sector_anisotropy_review(scans, {normalization_mode: sector_results[normalization_mode]})
+                                     {normalization_mode: pointwise_averaged_results[normalization_mode]}, processing,
+                                     **map_limits)
+    plot_sector_anisotropy_review(scans, {normalization_mode: sector_results[normalization_mode]}, **sector_limits)
     for energy in get_review_energies(processing):
         plot_anisotropy_sector_overlays(scans, configuration, sector_results, energy_value=energy)
     plot_sector_averaged_anisotropy_review(scans, sector_results,

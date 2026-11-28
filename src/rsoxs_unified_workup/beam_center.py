@@ -1170,6 +1170,38 @@ def approve_configured_beam_centers(
     return deepcopy(centers)
 
 
+def configured_centers_selected(scans, processing, mask_pairs):
+    """Return whether every scan has a current configured-without-fit selection.
+
+    This is a read-only skip check: it never creates or renews an approval.
+    Mixed selections and stale selections fail instead of silently skipping.
+    """
+    if not scans:
+        raise ValueError("No scans were supplied for the center-selection check")
+
+    selected = []
+    for record in scans.values():
+        approval = record.get("beam_center_approval")
+        selected.append(
+            isinstance(approval, dict)
+            and approval.get("selection_method") == "configured_no_fit"
+        )
+
+    if not any(selected):
+        return False
+    if not all(selected):
+        raise ValueError(
+            "Only part of the scan set has configured centers selected. "
+            "Rerun the configured-center selection cell for the whole set, "
+            "or rebuild the final masks before fitting."
+        )
+
+    _validated_scan_pairs(scans, processing, mask_pairs)
+    for record in scans.values():
+        get_approved_beam_center(record, processing)
+    return True
+
+
 def _approved_configured_center(scan_record, processing, approval):
     """Reject manual approvals when the scan, pair, center or mask changed."""
     mask = scan_record.get("final_mask")

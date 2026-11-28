@@ -7,7 +7,7 @@ upper_percentile = 99.98
 
 [plotting]
 # Review energies appropriate to this scan's measured energy range.
-energies_ev = [532.0, 535.0]
+energies_ev = [532.65, 535.0]
 
 [beamstop]
 center_x = 718
