@@ -2249,13 +2249,25 @@ def plot_anisotropy_method_comparison(
     sector_averaged_results,
     global_results,
     processing,
+    *, delongchamp_results=None,
 ):
-    """Compare the three methods without mixing normalization modes or pairs."""
+    """Compare measured methods; DeLongchamp is never ring normalized again."""
     methods = [
         ("1: Mean pointwise A", pointwise_averaged_results),
         ("2: Mean sector A", sector_averaged_results),
         ("3: Global intensity ratio", global_results),
     ]
+    if delongchamp_results is not None:
+        for pair_id, result in delongchamp_results.items():
+            if (result.attrs.get("source_product") != "integration.clean"
+                    or result.attrs.get("aggregation_method") != "delongchamp_cross_ratio"
+                    or result.attrs.get("q_cap_applied") is not True
+                    or set(result["anisotropy"].dims) != {"energy", "q"}):
+                raise ValueError(f"{pair_id}: use measured DeLongchamp A from clean intensities")
+        # This adapter only selects the same result for each comparison mode;
+        # it does not apply full/half-ring normalization to the cross ratio.
+        methods.append(("4: DeLongchamp cross ratio (no ring normalization)",
+                        {mode: delongchamp_results for mode in global_results}))
 
     for mode, pair_results in global_results.items():
         for label, results in methods:
@@ -2271,7 +2283,7 @@ def plot_anisotropy_method_comparison(
                 (label, results[mode][pair_id]["anisotropy"].transpose("energy", "q"))
                 for label, results in methods
             ]
-            reference = curves[-1][1]
+            reference = pair_results[pair_id]["anisotropy"].transpose("energy", "q")
 
             for _, values in curves:
                 for coordinate in ("energy", "q"):
@@ -2304,7 +2316,9 @@ def plot_anisotropy_method_comparison(
 
                 fig.suptitle(
                     f"Comparison of anisotropy methods\n"
-                    f"{pair_id}; {mode.replace('_', ' ')}",
+                    f"{pair_id}; {mode.replace('_', ' ')}"
+                    + (" for methods 1–3; DeLongchamp has no ring normalization"
+                       if delongchamp_results is not None else ""),
                 )
                 show_named_figure(fig, "anisotropy-estimator-comparison")
                 plt.close(fig)
@@ -3299,46 +3313,130 @@ def plot_angular_anisotropy_map_review(
             plt.close(fig)
 
 
-def plot_pointwise_energy_diagnostics(summary_results, normalization_mode="half_ring", energy_markers_ev=None):
-    """Plot both direct-data energy diagnostics and the shared q coverage."""
-    for pair_id, original in summary_results[normalization_mode].items():
+def plot_pointwise_energy_diagnostics(
+    summary_results, normalization_mode="half_ring", energy_markers_ev=None,
+    *, delongchamp_summary_results=None, energy_range_ev=None,
+):
+    """Three independent rows per method: primary A(E), companion, q coverage.
+
+    One figure per pair. DeLongchamp has no chi-resolved companion; that
+    panel is explanatory text, not a duplicate or synthetic data curve.
+    energy_range_ev changes display only, with y scales based on visible
+    measured energies; the original full-energy summaries remain untouched.
+    """
+    pairs = summary_results[normalization_mode]
+    if delongchamp_summary_results is not None and set(pairs) != set(delongchamp_summary_results):
+        raise ValueError("Pointwise and DeLongchamp diagnostics require matching polarization pairs")
+    markers = np.asarray([] if energy_markers_ev is None else energy_markers_ev, dtype=float)
+    if markers.ndim != 1 or not np.isfinite(markers).all():
+        raise ValueError("Energy markers must be a finite one-dimensional list")
+    if energy_range_ev is not None:
+        bounds = np.asarray(energy_range_ev, dtype=float)
+        if bounds.shape != (2,) or not np.isfinite(bounds).all() or not bounds[0] < bounds[1]:
+            raise ValueError("Energy range must be two finite increasing bounds")
+        energy_range_ev = tuple(bounds)
+        markers = markers[(markers >= bounds[0]) & (markers <= bounds[1])]
+    panels = []
+    shared_settings = ("q_range_requested", "q_range_selected", "selected_q_bin_count",
+                       "q_reduction", "absolute_q_values", "require_complete_q_range")
+    for pair_id, original in pairs.items():
         dataset = original.sortby("energy")
         if dataset.attrs.get("periodic_fit_used") is not False:
             raise ValueError("Energy diagnostics must come directly from pointwise data, not periodic fits")
+        other = None
+        if delongchamp_summary_results is not None:
+            other = delongchamp_summary_results[pair_id].sortby("energy")
+            if (other.attrs.get("periodic_fit_used") is not False
+                    or other.attrs.get("source_product") != "delongchamp_anisotropy.anisotropy"):
+                raise ValueError("DeLongchamp energy diagnostics must use its measured A, not fits")
+            for key in shared_settings:
+                if not np.array_equal(dataset.attrs[key], other.attrs[key]):
+                    raise ValueError(f"{pair_id}: both methods must share {key}; rerun the summary calculation cell")
+            if not all(np.array_equal(dataset[dim], other[dim]) for dim in ("energy", "q")):
+                raise ValueError(f"{pair_id}: diagnostic native energy/q grids differ; no interpolation")
+        panels.append((pair_id, dataset, other))
+
+    for pair_id, dataset, other in panels:
+        # Select only for plotting: no new q reduction or source mutation.
+        if energy_range_ev is not None:
+            def display_window(source):
+                if source is None:
+                    return None
+                return source.isel(energy=np.flatnonzero(
+                    (source.energy.values >= energy_range_ev[0])
+                    & (source.energy.values <= energy_range_ev[1])))
+            dataset, other = display_window(dataset), display_window(other)
         reduction = dataset.attrs["q_reduction"]
-        main_label = "|chi-mean A|" if dataset.attrs["absolute_q_values"] else "chi-mean A"
+        main_label = "|χ-mean A|" if dataset.attrs["absolute_q_values"] else "χ-mean A"
         with plt.style.context("dark_background"):
-            fig, axes = plt.subplots(2, 1, figsize=(11, 8), sharex=True, constrained_layout=True)
-            axes[0].plot(dataset.energy, dataset.q_reduced_chi_mean, marker=".", label=f"{reduction} over q of {main_label}")
-            axes[0].plot(dataset.energy, dataset.q_reduced_mean_abs, marker=".", label=f"{reduction} over q of chi-mean |A| (companion)")
-            axes[0].set_ylabel("Data-derived anisotropy summary")
-            axes[0].legend()
-            axes[1].step(dataset.energy, dataset.valid_q_count, where="mid", label="Contributing q bins")
-            axes[1].axhline(dataset.attrs["selected_q_bin_count"], color="gray", linestyle="--", label="Complete q window")
-            axes[1].set_ylabel("Contributing q bins")
-            axes[1].set_xlabel("Energy (eV)")
-            for axis in axes:
-                for energy in energy_markers_ev or []:
-                    axis.axvline(energy, color="gray", linestyle=":", linewidth=1, label=f"{energy:g} eV")
-            axes[1].legend()
+            # No shared axes: each diagnostic gets its own readable scale.
+            fig, axes = plt.subplots(3, 2, figsize=(24, 10), squeeze=False, constrained_layout=True)
+            axes[0, 0].plot(dataset.energy, dataset.q_reduced_chi_mean, marker=".")
+            axes[0, 0].set(title=f"Pointwise ({normalization_mode})\n{reduction} over q of {main_label}",
+                           ylabel="Data-derived anisotropy summary")
+            axes[1, 0].plot(dataset.energy, dataset.q_reduced_mean_abs, marker=".", color="tab:orange")
+            axes[1, 0].set(title=f"{reduction} over q of χ-mean |A| (companion)",
+                           ylabel="Data-derived anisotropy summary")
+            axes[1, 1].set_axis_off()
+            axes[1, 1].text(.5, .5, "No χ-resolved companion\nDeLongchamp A is calculated after\naveraging the wedge intensities.",
+                            transform=axes[1, 1].transAxes, ha="center", va="center")
+            active_axes = [axes[0, 0], axes[1, 0], axes[2, 0]]
+            if other is not None:
+                label = "|A|" if other.attrs["absolute_q_values"] else "A"
+                axes[0, 1].plot(other.energy, other.q_reduced_anisotropy, marker=".")
+                axes[0, 1].set(title=f"DeLongchamp (cross ratio; no ring normalization)\n{reduction} over q of {label}",
+                               ylabel="Data-derived anisotropy summary")
+                active_axes.extend([axes[0, 1], axes[2, 1]])
+            else:
+                for axis in (axes[0, 1], axes[2, 1]):
+                    axis.set_axis_off()
+                    axis.text(.5, .5, "DeLongchamp not calculated\nRun its method cell, then the summary cell.",
+                              transform=axis.transAxes, ha="center", va="center")
+            for column, source in ((0, dataset), (1, other)):
+                if source is None:
+                    continue
+                axis = axes[2, column]
+                axis.step(source.energy, source.valid_q_count, where="mid", label="Contributing q bins")
+                axis.axhline(source.attrs["selected_q_bin_count"], color="gray", linestyle="--", label="Complete q window")
+                axis.set(title="q-window coverage", ylabel="Contributing q bins")
+                axis.legend(fontsize=8)
+            for axis in active_axes:
+                axis.set_xlabel("Energy (eV)")
+                for energy in markers:
+                    axis.axvline(energy, color="gray", linestyle=":", linewidth=1)
+                if energy_range_ev is not None:
+                    axis.set_xlim(*energy_range_ev)
+                    if not dataset.sizes["energy"]:
+                        axis.text(.5, .5, "No measured energies in this window",
+                                  transform=axis.transAxes, ha="center", va="center")
             lower, upper = dataset.attrs["q_range_requested"]
-            fig.suptitle(f"{pair_id}; {normalization_mode}; q={lower:g}–{upper:g} Å⁻¹\n"
-                         "Measured pointwise A only; no periodic fitting or smoothing")
+            fig.suptitle(f"{pair_id}; shared q={lower:g}–{upper:g} Å⁻¹; {reduction}\n"
+                         "Measured anisotropy only; no periodic fitting or smoothing")
             if not dataset.attrs["require_complete_q_range"]:
-                print(f"{pair_id}: partial q windows allowed; inspect the coverage plot when selecting energies.")
-            show_named_figure(fig, "pointwise-anisotropy-energy-diagnostics")
+                print(f"{pair_id}: partial q windows allowed; coverage can differ between methods and energies.")
+            show_named_figure(fig, "anisotropy-method-energy-diagnostics")
             plt.close(fig)
 
 
 def plot_anisotropy_robustness_overview(
     pointwise_averaged_results, sector_averaged_results, global_results,
     normalization_mode="half_ring", energy_markers_ev=None, anisotropy_limit=0.15,
+    *, delongchamp_results=None,
 ):
     """Compare all energies before fitting; different estimators need not agree exactly."""
     vmin, vmax = symmetric_anisotropy_limits(anisotropy_limit)
-    methods = (("Mean pointwise A", pointwise_averaged_results),
+    methods = [("Mean pointwise A", pointwise_averaged_results),
                ("Mean sector A", sector_averaged_results),
-               ("Global intensity-ratio A", global_results))
+               ("Global intensity-ratio A", global_results)]
+    if delongchamp_results is not None:
+        for pair_id, result in delongchamp_results.items():
+            if (result.attrs.get("source_product") != "integration.clean"
+                    or result.attrs.get("aggregation_method") != "delongchamp_cross_ratio"
+                    or result.attrs.get("q_cap_applied") is not True
+                    or set(result["anisotropy"].dims) != {"energy", "q"}):
+                raise ValueError(f"{pair_id}: use measured DeLongchamp A from clean intensities")
+        methods.append(("DeLongchamp cross ratio\nNo ring normalization",
+                        {normalization_mode: delongchamp_results}))
     pairs = global_results[normalization_mode]
     for _, results in methods:
         if set(results[normalization_mode]) != set(pairs):
@@ -3346,7 +3444,8 @@ def plot_anisotropy_robustness_overview(
     for pair_id in pairs:
         reference = pairs[pair_id]["anisotropy"].sortby("energy")
         with plt.style.context("dark_background"):
-            fig, axes = plt.subplots(1, 3, figsize=(19, 6), sharey=True, constrained_layout=True)
+            fig, axes = plt.subplots(1, len(methods), figsize=(19 if len(methods) == 3 else 25, 6),
+                                     sharey=True, constrained_layout=True)
             for axis, (label, results) in zip(axes, methods):
                 values = results[normalization_mode][pair_id]["anisotropy"].sortby("energy").transpose("energy", "q")
                 for coordinate in ("energy", "q"):
@@ -3357,7 +3456,8 @@ def plot_anisotropy_robustness_overview(
                     axis.axhline(energy, color="white", linestyle=":", linewidth=1)
                 axis.set(xlabel="q (Å⁻¹)", ylabel="Energy (eV)", title=label)
             fig.colorbar(image, ax=axes.tolist(), label="Anisotropy", shrink=0.85)
-            fig.suptitle(f"{pair_id}; {normalization_mode}\n"
+            fig.suptitle(f"{pair_id}; {normalization_mode}"
+                         + (" for methods 1–3; DeLongchamp unchanged" if delongchamp_results is not None else "") + "\n"
                          "Data-derived estimators: check features/coverage, not exact equality")
             show_named_figure(fig, "anisotropy-estimator-robustness-overview")
             plt.close(fig)
@@ -3417,6 +3517,166 @@ def plot_review_energy_waveforms(energy_reviews, normalization_mode="half_ring")
             plot_angular_waveform_comparison_review(
                 {normalization_mode: {pair_id: entry["comparison"]}}, normalization_mode=normalization_mode,
             )
+
+
+def _delongchamp_detector_panels(results, scans, energy_ev):
+    """Read recorded overlays and their source images; never reconstruct wedges."""
+    from rsoxs_unified_workup.delongchamp import (
+        validate_recorded_selection, _validate_overlay_sources, _detector_frame_and_geometry,
+    )
+    panels = {}
+    for pair_id, result in results.items():
+        validate_recorded_selection(result)
+        if "overlay_energy_ev" not in result.attrs:
+            raise ValueError("DeLongchamp detector masks were not recorded; recalculate with overlay_energy_ev")
+        if energy_ev is not None and not np.isclose(float(energy_ev), result.attrs["overlay_requested_energy_ev"], rtol=0, atol=1e-6):
+            raise ValueError("DeLongchamp overlay energy changed; rerun its calculation, not only its plot")
+        _validate_overlay_sources(result, scans)
+        members = []
+        for source in result.attrs["source_provenance"]:
+            pol = source["polarization_deg"]
+            frame, geometry = _detector_frame_and_geometry(scans[pol], source, result.attrs["overlay_energy_ev"])
+            members.append((pol, source["scan_id"], frame, geometry))
+        panels[pair_id] = members
+    return panels
+
+
+def plot_delongchamp_review(
+    results, *, anisotropy_limit=0.15, energy_markers_ev=(),
+    energy_range_ev=None, scans=None, detector_energy_ev=None,
+    detector_intensity_limits=(1e1, 1e6),
+):
+    """One three-column review per pair, using recorded calculation selections."""
+    from matplotlib.lines import Line2D
+    from rsoxs_unified_workup.delongchamp import validate_recorded_selection
+
+    vmin, vmax = symmetric_anisotropy_limits(anisotropy_limit)
+    if not results:
+        raise ValueError("No DeLongchamp results to plot")
+    markers = []
+    for value in energy_markers_ev:
+        if isinstance(value, (bool, np.bool_)) or not np.isfinite(float(value)):
+            raise ValueError("DeLongchamp energy markers must be finite numbers")
+        if float(value) not in markers:
+            markers.append(float(value))
+    if energy_range_ev is not None:
+        bounds = np.asarray(energy_range_ev, dtype=float)
+        if bounds.shape != (2,) or not np.isfinite(bounds).all() or not bounds[0] < bounds[1]:
+            raise ValueError("DeLongchamp energy range must be two finite increasing bounds")
+        energy_range_ev = tuple(bounds)
+    panels = []
+    for pair_id, result in results.items():
+        validate_recorded_selection(result)
+        values = result["anisotropy"].transpose("energy", "q").sortby("energy")
+        energy = np.asarray(values.energy.values, dtype=float)
+        if not energy.size or not np.isfinite(energy).all():
+            raise ValueError(f"{pair_id}: DeLongchamp map has no valid energy grid")
+        if any(not energy.min() <= marker <= energy.max() for marker in markers):
+            raise ValueError(f"{pair_id}: requested energy is outside the DeLongchamp map")
+        panels.append((pair_id, result, values))
+    detector_panels = None
+    if scans is not None:
+        limits = np.asarray(detector_intensity_limits, dtype=float)
+        if limits.shape != (2,) or not np.isfinite(limits).all() or not 0 < limits[0] < limits[1]:
+            raise ValueError("Detector intensity limits must be finite, positive and increasing")
+        detector_panels = _delongchamp_detector_panels(results, scans, detector_energy_ev)
+    elif detector_energy_ev is not None:
+        raise ValueError("Supply scans to display DeLongchamp detector overlays")
+
+    for pair_id, result, values in panels:
+        with plt.style.context("dark_background"):
+            if detector_panels is not None:
+                fig = plt.figure(figsize=(21, 5.5), constrained_layout=True)
+                grid = fig.add_gridspec(2, 3, width_ratios=(.65, 1.3, 1.3))
+                detector_axes = [fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[1, 0])]
+                map_ax = fig.add_subplot(grid[:, 1])
+                trace_ax = fig.add_subplot(grid[:, 2], sharex=map_ax)
+                selected = result.attrs["overlay_energy_ev"]
+                requested = result.attrs["overlay_requested_energy_ev"]
+                for ax, (pol, scan_id, frame, geometry) in zip(detector_axes, detector_panels[pair_id]):
+                    pixels = np.asarray(frame.values, dtype=float)
+                    height, width = pixels.shape
+                    extent = (-.5, width - .5, -.5, height - .5)
+                    detector_image = ax.imshow(
+                        np.ma.masked_where(~np.isfinite(pixels) | (pixels <= 0), pixels),
+                        origin="lower", extent=extent, interpolation="nearest",
+                        cmap="gray", norm=LogNorm(vmin=limits[0], vmax=limits[1]),
+                    )
+                    for axis, rgb, color in (("h", (0, 1, 1), "cyan"), ("v", (0, 1, 0), "lime")):
+                        # Draw only masks recorded by the calculation. No Wedge construction.
+                        mask = result[f"detector_{axis}_selection"].sel(polarization=pol).values
+                        aperture = result[f"detector_{axis}_aperture"].sel(polarization=pol).values
+                        rgba = np.zeros((*mask.shape, 4), dtype=float)
+                        rgba[..., :3] = rgb
+                        rgba[..., 3] = .28 * mask
+                        ax.imshow(rgba, origin="lower", extent=extent, interpolation="nearest")
+                        if aperture.any() and not aperture.all():
+                            ax.contour(aperture, levels=[.5], colors=[color], linewidths=.8)
+                    center = (geometry["beam_center_x"], geometry["beam_center_y"])
+                    direction = np.deg2rad(pol)
+                    arrow_length = .15 * min(height, width)
+                    ax.annotate("", xy=(center[0] + arrow_length * np.cos(direction),
+                                         center[1] + arrow_length * np.sin(direction)),
+                                xytext=center, arrowprops={"arrowstyle": "->", "color": "yellow", "lw": 1.5})
+                    energy_label = f"{selected:g} eV"
+                    if not np.isclose(selected, requested, rtol=0, atol=1e-6):
+                        energy_label += f" (requested {requested:g})"
+                    ax.set(xlabel="Pixel x", ylabel="Pixel y",
+                           title=f"Scan {scan_id}; pol={pol:g}°; {energy_label}")
+                    ax.title.set_fontsize(9)
+                    ax.set_xlim(-.5, width - .5)
+                    ax.set_ylim(-.5, height - .5)
+                    ax.set_aspect("equal")
+                    ax.legend(handles=[
+                        Patch(facecolor="lime", alpha=.4, label=result.attrs['v_wedge_label']),
+                        Patch(facecolor="cyan", alpha=.4, label=result.attrs['h_wedge_label']),
+                        Line2D([], [], color="yellow", linewidth=1.5,
+                               label=f"$E$ pol={pol:g}°"),
+                    ], fontsize=7, loc="lower right")
+                fig.colorbar(detector_image, ax=detector_axes, label="Masked intensity (log)", shrink=.8)
+            else:
+                fig, axes = plt.subplots(1, 2, figsize=(18, 6), constrained_layout=True)
+                map_ax, trace_ax = axes
+                trace_ax.sharex(map_ax)
+            image = map_ax.pcolormesh(
+                values.q, values.energy, np.ma.masked_invalid(values.values),
+                shading="auto", cmap="coolwarm", vmin=vmin, vmax=vmax,
+            )
+            for marker in markers:
+                if energy_range_ev is None or energy_range_ev[0] <= marker <= energy_range_ev[1]:
+                    map_ax.axhline(marker, color="white", linestyle=":", linewidth=1, label=f"{marker:g} eV")
+            if energy_range_ev is not None:
+                map_ax.set_ylim(*energy_range_ev)
+                available = np.asarray(values.energy.values)
+                if not np.any((available >= energy_range_ev[0]) & (available <= energy_range_ev[1])):
+                    map_ax.text(.5, .5, "No measured energies in this window", transform=map_ax.transAxes, ha="center", va="center")
+            if map_ax.lines:
+                map_ax.legend(fontsize=8)
+            plotted = set()
+            for marker in markers:
+                index = int(np.argmin(abs(values.energy.values - marker)))
+                if index in plotted:
+                    continue
+                plotted.add(index)
+                trace = values.isel(energy=index)
+                selected = float(trace.energy.values)
+                label = f"{selected:g} eV"
+                if not np.isclose(selected, marker, rtol=0, atol=1e-6):
+                    label += f" (requested {marker:g})"
+                    print(f"{pair_id}: requested {marker:g} eV → selected {selected:g} eV")
+                trace_ax.plot(trace.q, trace, linewidth=1.5, label=label)
+            trace_ax.axhline(0, color="gray", linestyle=":", linewidth=.8)
+            if plotted:
+                trace_ax.legend(fontsize=8)
+            else:
+                trace_ax.text(.5, .5, "No review energies selected", transform=trace_ax.transAxes, ha="center", va="center")
+            map_ax.set(xlabel="q (Å⁻¹)", ylabel="Energy (eV)", title="DeLongchamp A(E,q)")
+            trace_ax.set(xlabel="q (Å⁻¹)", ylabel="DeLongchamp A", title="Selected-energy A(q)")
+            fig.colorbar(image, ax=map_ax, label="DeLongchamp A", shrink=.85)
+            fig.suptitle(f"DeLongchamp single-wedge cross ratio — {pair_id}\n"
+                         "Measured intensities; opposite lobes excluded")
+            show_named_figure(fig, f"delongchamp-single-wedge-review-{pair_id}")
+            plt.close(fig)
 
 
 def plot_absolute_pointwise_energy_review(

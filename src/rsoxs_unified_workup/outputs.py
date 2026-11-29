@@ -887,6 +887,7 @@ def build_pair_workup_datasets(
     sector_averaged_anisotropy_results,
     global_intensity_ratio_results,
     angular_anisotropy_map_results=None,
+    delongchamp_results=None,
 ):
     """Build separate export datasets for each pair's native q grid."""
     mask_pairs = get_mask_pairs(configuration)
@@ -959,6 +960,10 @@ def build_pair_workup_datasets(
             raise ValueError("Angular-fit normalization modes do not match")
         if any(set(results) != set(mask_pairs) for results in angular_anisotropy_map_results.values()):
             raise ValueError("Angular-fit pairs do not match the configuration")
+
+    if delongchamp_results is not None:
+        if not isinstance(delongchamp_results, dict) or set(delongchamp_results) != set(mask_pairs):
+            raise ValueError("DeLongchamp pairs do not match the configuration")
 
     datasets = {}
 
@@ -1161,6 +1166,12 @@ def build_pair_workup_datasets(
                 pair_id=pair_id,
                 variables=variables,
                 method=method,
+            )
+
+        if delongchamp_results is not None:
+            from rsoxs_unified_workup.delongchamp import validate_delongchamp_result
+            pair_datasets["delongchamp_anisotropy"] = validate_delongchamp_result(
+                delongchamp_results[pair_id], configuration, scans, pair_id,
             )
 
         if angular_anisotropy_map_results is not None:
@@ -1378,6 +1389,7 @@ def save_workup_results(
     output_root=None,
     overwrite=False,
     angular_anisotropy_map_results=None,
+    delongchamp_results=None,
 ):
     """Save one complete workup as Zarr plus JSON metadata."""
     if aggregate_anisotropy_results is not None:
@@ -1395,6 +1407,7 @@ def save_workup_results(
         sector_averaged_anisotropy_results=sector_averaged_anisotropy_results,
         global_intensity_ratio_results=global_intensity_ratio_results,
         angular_anisotropy_map_results=angular_anisotropy_map_results,
+        delongchamp_results=delongchamp_results,
     )
 
     scan_set_id = str(

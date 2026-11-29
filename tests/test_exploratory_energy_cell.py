@@ -63,7 +63,9 @@ def execute(ns, vmax=.07):
     loader.assert_called_once_with(ns['SCAN_SET_ID'])
     diagnostics.assert_called_once_with(ns['pointwise_energy_summary_results'],
                                        normalization_mode=ns['NORMALIZATION_MODE'],
-                                       energy_markers_ev=ns['ENERGY_MARKERS_EV'])
+                                       energy_markers_ev=ns['ENERGY_MARKERS_EV'],
+                                       delongchamp_summary_results=ns.get('delongchamp_energy_summary_results'),
+                                       energy_range_ev=ns['energy_range'])
     return figures, output.getvalue()
 
 
@@ -115,8 +117,12 @@ class ExploratoryEnergyCellTests(unittest.TestCase):
         for forbidden in ('refresh_selected_energy_reviews',
                           'sector_anisotropy_results', 'global_intensity_ratio_results',
                           'saturation_masks',
-                          'pointwise_anisotropy_results', 'fit_', 'open_zarr', 'save_'):
+                          'fit_', 'open_zarr', 'save_'):
             self.assertNotIn(forbidden, src)
+        # A globals().get string may identify the source for a cheap stale
+        # check, but the plot-only cell must not read the raw pointwise map.
+        self.assertFalse(any(isinstance(node, ast.Name) and node.id == 'pointwise_anisotropy_results'
+                             for node in ast.walk(ast.parse(src))))
         ns = fixture()
         self.assertEqual(len(execute(ns)[0]), 1)
 

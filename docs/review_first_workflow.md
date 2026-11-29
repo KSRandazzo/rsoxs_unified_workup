@@ -1,7 +1,8 @@
 # Review-first workup
 
-Order: geometry/masks -> all-energy processing -> all three anisotropy
-estimators -> robustness/energy selection -> optional angular fitting ->
+Order: geometry/masks -> all-energy processing -> the existing three anisotropy
+estimators -> DeLongchamp cross ratio -> four-method consistency comparison ->
+robustness/energy selection -> optional angular fitting ->
 verified draft export. Energy diagnostics never depend on periodic fits.
 
 ## Shared energies and the review loop
@@ -41,6 +42,19 @@ selected q bin. All-missing windows stay NaN, including sums. Bin sums are
 not physical q integrals. Both diagnostics come directly from the original
 measured, q-capped pointwise anisotropy, not fitted offset/amplitude/phase.
 
+The same summary calculation now also reduces the already-calculated
+DeLongchamp A(E,q), using the **same** Q_RANGE, Q_REDUCTION,
+ABSOLUTE_Q_VALUES and REQUIRE_COMPLETE_Q_RANGE. It uses its measured
+cross-ratio A, not pointwise A or a fit; there is no ring normalization.
+Each pair's energy diagnostics have pointwise in the left column and
+DeLongchamp in the right, with separate primary/companion/coverage rows.
+DeLongchamp has no chi-resolved companion, so that panel is explanatory
+text. All axes have independent scales. Coverage may differ because the
+methods have different angular support and validity criteria. Rerun the
+summary calculation if either source is recalculated; otherwise the plot
+cell rejects the stale source identity. Skipping DeLongchamp remains allowed
+and is clearly labeled as not calculated in its review column.
+
 Physical processing changes invalidate review-only refreshes. Rerun the
 affected calculations and downstream results. Review energies and fit-slice
 requests are excluded from the numerical snapshot. Missing CSV metadata is
@@ -71,6 +85,34 @@ result and anisotropy-review confirmation, not any saved export.
 
 ## Robustness and fitting
 
+The **Method 4: DeLongchamp single-wedge cross ratio** section sits before
+the consistency-check cell, which now compares all four measured methods
+and immediately precedes the q-window energy summaries. DeLongchamp is
+included unchanged in the half-ring selected-energy A(q) comparison and
+both full-ring/half-ring map overviews: ring normalization applies only to
+the other three methods. It averages H/V intensities on common
+support between acquisitions, then calculates the manuscript's log cross
+ratio and tanh. It uses `integration.clean`, not normalization or fit maps.
+The cell exposes chi halfwidth (up to 45°), symmetric map VMAX,
+and display-only carbon/oxygen energy bounds. Its masked detector H/V wedge
+overlays, map and selected-energy traces share one three-column figure per
+pair. The images default
+to the first explicit TOML plotting energy, with an optional cell override;
+their log intensity limits are separate from the shared A-map colorbar.
+Only the single H/V lobes at 180°/90° (0°/90° pair) or 225°/135° (45°/135°
+pair) contribute. Opposite lobes are excluded. Recorded native selectors,
+common support and actual q-capped detector masks drive both the calculation
+and overlay displays; the plot never constructs independent wedges.
+The four means,
+I, z, eligibility, common-support counts and q cap are retained for export.
+See [DeLongchamp method](delongchamp_method.md) for the formula and conventions.
+
+This estimator does not replace the pointwise A-versus-energy summaries or
+angular-fit inputs. Those remain based on measured pointwise A. Acquisition
+gains cancel in cross-ratio A, not in the saved means or I; additive
+backgrounds still matter. Rerunning integration clears the old cross-ratio
+result, and source fingerprints reject stale or substituted results at export.
+
 Three-estimator reviews precede fitting. Both normalizations and individual
 pairs stay separate. Compare feature locations and coverage, not exact
 equality. These estimators share processing assumptions; agreement is not
@@ -100,7 +142,10 @@ the processing TOML or fitted data. Display changes do not require refitting map
 
 ## Saving and safety
 
-Existing Zarr groups are unchanged. The two energy summaries and selected
+Existing Zarr groups are unchanged. A calculated DeLongchamp result adds
+`pairs/<pair_id>/delongchamp_anisotropy`, on each pair's native energy/q grid.
+Skipping that new calculation omits this group without blocking draft export.
+The two energy summaries and selected
 waveform comparisons remain notebook review results, not new Zarr groups;
 their measured source is already exported and the figure archive retains
 their PNGs. Full sinusoidal maps are exported as before when calculated.

@@ -690,6 +690,95 @@ def summarize_pointwise_energy(
     return result
 
 
+def summarize_energy_diagnostics(
+    pointwise_results, delongchamp_results, q_range, *, q_reduction="mean",
+    absolute_q_values=True, require_complete_q_range=False,
+):
+    """Summarize measured pointwise and DeLongchamp A with ONE set of q options.
+
+    Pointwise keeps its signed-chi-mean and mean-absolute companions.
+    DeLongchamp already has energy/q dimensions, so only reduce its A over q;
+    never invent a chi-resolved companion or reconstruct A from fitted curves.
+    Native grids match within each pair; different pairs remain independent.
+    None means the optional DeLongchamp method was not calculated.
+    """
+    pointwise = summarize_pointwise_energy(
+        pointwise_results, q_range, q_reduction=q_reduction,
+        absolute_q_values=absolute_q_values,
+        require_complete_q_range=require_complete_q_range,
+    )
+    if delongchamp_results is None:
+        return {"pointwise": pointwise, "delongchamp": None}
+
+    from rsoxs_unified_workup.delongchamp import METHOD, SELECTION_VERSION
+
+    cross_ratio = {}
+    for pair_id, source in delongchamp_results.items():
+        if (
+            source.attrs.get("aggregation_method") != METHOD
+            or source.attrs.get("source_product") != "integration.clean"
+            or source.attrs.get("selection_version") != SELECTION_VERSION
+            or source.attrs.get("q_cap_applied") is not True
+        ):
+            raise ValueError("Use measured single-wedge DeLongchamp results, not fitted or pointwise maps")
+        values = source["anisotropy"]
+        if set(values.dims) != {"energy", "q"}:
+            raise ValueError("DeLongchamp A must have energy and q dimensions only")
+        values = values.transpose("energy", "q")
+        q = np.asarray(values.q.values, dtype=float)
+        energy = np.asarray(values.energy.values, dtype=float)
+        if not q.size or not np.isfinite(q).all() or not np.all(np.diff(q) > 0):
+            raise ValueError("Native q coordinates must be finite and strictly increasing")
+        if not energy.size or not np.isfinite(energy).all() or np.unique(energy).size != energy.size:
+            raise ValueError("DeLongchamp energy coordinates must be finite and unique")
+        if q_range[1] > float(q.max()) + 1e-12:
+            raise ValueError(f"{pair_id}: available q grid is {q.min():g}–{q.max():g} Å⁻¹")
+        cap, eligible = source["pair_q_cap"], source["eligible"]
+        if cap.dims != ("energy",) or set(eligible.dims) != {"energy", "q"} or eligible.dtype != bool:
+            raise ValueError("DeLongchamp requires its recorded q cap and boolean eligibility")
+        if not np.isfinite(cap.values).all() or (cap.values < 0).any():
+            raise ValueError("DeLongchamp q caps must be finite and nonnegative")
+        try:
+            values, eligible, cap = xr.align(values, eligible, cap, join="exact", copy=False)
+        except ValueError as error:
+            raise ValueError("DeLongchamp A, eligibility and q cap grids must match exactly") from error
+        window = values.where(eligible & (values.q <= cap)).isel(
+            q=np.flatnonzero((q >= q_range[0]) & (q <= q_range[1])))
+        if not window.sizes["q"]:
+            raise ValueError(f"{pair_id}: no native q bins in {q_range}")
+        window = window.where(np.isfinite(window))
+        count = np.isfinite(window).sum("q")
+        complete = count == window.sizes["q"]
+        main = abs(window) if absolute_q_values else window
+        reduced = (main.mean("q", skipna=True) if q_reduction == "mean"
+                   else main.sum("q", skipna=True, min_count=1))
+        if require_complete_q_range:
+            reduced = reduced.where(complete)
+        cross_ratio[pair_id] = xr.Dataset({
+            "anisotropy": window, "q_reduced_anisotropy": reduced,
+            "valid_q_count": count, "q_window_complete": complete,
+        }, attrs={
+            "source_product": "delongchamp_anisotropy.anisotropy",
+            "source_input": "integration.clean", "q_cap_applied": True,
+            "periodic_fit_used": False, "normalization_mode": "none",
+            "chi_resolved_companion_available": False,
+            "q_range_requested": list(q_range),
+            "q_range_selected": [float(window.q.min()), float(window.q.max())],
+            "selected_q_bin_count": window.sizes["q"], "q_reduction": q_reduction,
+            "absolute_q_values": bool(absolute_q_values),
+            "require_complete_q_range": bool(require_complete_q_range),
+        })
+
+    for pairs in pointwise.values():
+        if set(pairs) != set(cross_ratio):
+            raise ValueError("Pointwise and DeLongchamp summaries require matching polarization pairs")
+        for pair_id, summary in pairs.items():
+            other = cross_ratio[pair_id]
+            if not all(np.array_equal(summary[dim], other[dim]) for dim in ("energy", "q")):
+                raise ValueError(f"{pair_id}: both methods must use the same native energy/q grid; no interpolation")
+    return {"pointwise": pointwise, "delongchamp": cross_ratio}
+
+
 def summarize_absolute_pointwise_anisotropy(
     pointwise_results,
     q_range,

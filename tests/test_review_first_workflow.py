@@ -275,7 +275,7 @@ class PlotAndNotebookTests(unittest.TestCase):
         self.addCleanup(lambda: [plt.close(fig) for fig in figures])
         self.assertEqual(len(figures), 3)
         np.testing.assert_allclose(figures[0].axes[0].lines[0].get_ydata(), summary["half_ring"]["pair_0_90"].q_reduced_chi_mean)
-        np.testing.assert_allclose(figures[0].axes[0].lines[1].get_ydata(), summary["half_ring"]["pair_0_90"].q_reduced_mean_abs)
+        np.testing.assert_allclose(figures[0].axes[2].lines[0].get_ydata(), summary["half_ring"]["pair_0_90"].q_reduced_mean_abs)
         self.assertEqual(len(figures[1].axes[0].lines), 2)
 
     def test_refresh_only_calls_plots(self):
@@ -297,7 +297,7 @@ class PlotAndNotebookTests(unittest.TestCase):
         codes = [(i, "".join(c["source"])) for i, c in enumerate(cells) if c["cell_type"] == "code"]
         position = lambda phrase: next(i for i, s in codes if phrase in s)
         self.assertLess(position("plot_anisotropy_robustness_overview("), position("fit_review_energy_waveforms("))
-        self.assertLess(position("summarize_pointwise_energy("), position("fit_review_energy_waveforms("))
+        self.assertLess(position("summarize_energy_diagnostics("), position("fit_review_energy_waveforms("))
         self.assertLess(position("plot_review_energy_waveforms("), position("fit_scan_set_angular_maps("))
         self.assertFalse(any("plot_angular_anisotropy_fit_review(" in s for _, s in codes))
         self.assertFalse(any("ENERGY_MARKERS_EV = [" in s for _, s in codes))

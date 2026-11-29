@@ -208,8 +208,11 @@ class NamedDisplayTests(unittest.TestCase):
         tree = ast.parse(Path(plotting.__file__).read_text())
         named = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
                  and isinstance(node.func, ast.Name) and node.func.id == "show_named_figure"]
-        self.assertEqual(len(named), 30)
+        self.assertEqual(len(named), 31)
         for node in named:
+            if isinstance(node.args[1], ast.JoinedStr):
+                self.assertEqual(node.args[1].values[0].value, "delongchamp-single-wedge-review-")
+                continue
             self.assertIsInstance(node.args[1], ast.Constant)
             self.assertTrue(node.args[1].value)
         self.assertFalse(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -226,7 +229,8 @@ class NamedDisplayTests(unittest.TestCase):
                          if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                          and node.func.id == "show_named_figure")
         self.assertEqual(names, ["beam-center-fringe-preview",
-                                 "pointwise-anisotropy-energy-map-and-q-traces"])
+                                 "pointwise-anisotropy-energy-map-and-q-traces",
+                                 "delongchamp-anisotropy-energy-map-and-q-traces"])
 
 
 if __name__ == "__main__":
