@@ -395,7 +395,11 @@ def read_processing_config(scan_set_id, config_dir=None):
         )
 
     with path.open("rb") as file:
-        return tomllib.load(file)
+        processing = tomllib.load(file)
+    from rsoxs_unified_workup.ring_window import configured, validate_window
+    if configured(processing):
+        validate_window(processing)
+    return processing
 
 
 def _single_record(rows, description):

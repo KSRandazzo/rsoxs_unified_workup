@@ -205,17 +205,20 @@ class NotebookTests(unittest.TestCase):
         product, results = fixture()
         cfg = product['configuration']
         cfg['processing']['plotting'] = {'energies_ev': [284.8, 286.]}
-        namespace = dict(product, SCAN_SET_ID='synthetic', scan=product['scans'], workflow=workflow,
+        from test_anisotropy_display_controls import namespace as window_namespace
+        namespace = window_namespace(product)
+        cfg = namespace['configuration']
+        namespace.update(dict(SCAN_SET_ID='synthetic', scan=namespace['scan'], workflow=workflow,
                          delongchamp_results=results, _processed_settings=workflow.numerical_configuration(cfg))
+        )
         with patch('importlib.reload', side_effect=lambda module: module), patch.object(config, 'load_scan_set', return_value=cfg), \
                 patch.object(delongchamp, 'calculate_delongchamp_anisotropy', side_effect=AssertionError('no recalculation')), \
                 patch.object(plt, 'figure', side_effect=AssertionError('no summary plots')):
             exec(cells['aa9e0194'], namespace)
-        for mode, pairs in namespace['pointwise_energy_summary_results'].items():
-            for pair, ds in pairs.items():
-                other = namespace['delongchamp_energy_summary_results'][pair]
-                for setting in ('q_range_requested', 'q_reduction', 'absolute_q_values', 'require_complete_q_range'):
-                    self.assertEqual(ds.attrs[setting], other.attrs[setting])
+        for pair, ds in namespace['pointwise_energy_summary_results'].items():
+            other = namespace['delongchamp_energy_summary_results'][pair]
+            for setting in ('q_range_requested', 'q_reduction', 'absolute_q_values', 'require_complete_q_range'):
+                self.assertEqual(ds.attrs[setting], other.attrs[setting])
         namespace['delongchamp_results'] = copy.deepcopy(results)  # A newly calculated version.
         with patch('importlib.reload', side_effect=lambda module: module), patch.object(config, 'load_scan_set', return_value=cfg), \
                 patch.object(plotting, 'plot_pointwise_energy_diagnostics') as plot, redirect_stdout(io.StringIO()), \

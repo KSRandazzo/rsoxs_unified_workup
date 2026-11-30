@@ -88,8 +88,8 @@ result and anisotropy-review confirmation, not any saved export.
 The **Method 4: DeLongchamp single-wedge cross ratio** section sits before
 the consistency-check cell, which now compares all four measured methods
 and immediately precedes the q-window energy summaries. DeLongchamp is
-included unchanged in the half-ring selected-energy A(q) comparison and
-both full-ring/half-ring map overviews: ring normalization applies only to
+included unchanged in the configured-window selected-energy A(q) comparison and
+one map overview: ring normalization applies only to
 the other three methods. It averages H/V intensities on common
 support between acquisitions, then calculates the manuscript's log cross
 ratio and tanh. It uses `integration.clean`, not normalization or fit maps.

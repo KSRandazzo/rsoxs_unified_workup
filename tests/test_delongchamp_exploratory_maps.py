@@ -18,7 +18,7 @@ def add_cross_ratio(ns):
         pair: xr.Dataset({'anisotropy': (-2 * data['anisotropy']).copy(deep=True)}, attrs={
             'source_product': 'integration.clean', 'aggregation_method': 'delongchamp_cross_ratio',
             'q_cap_applied': True,
-        }) for pair, data in ns['chi_averaged_pointwise_results']['half_ring'].items()
+        }) for pair, data in ns['chi_averaged_pointwise_results'].items()
     }
     return ns
 
@@ -87,7 +87,7 @@ class DeLongchampMapTraceTests(unittest.TestCase):
         energies = [282., 284.75, 286., 299.]
         for record in ns['scan'].values():
             record['data'] = record['data'].assign_coords(energy=energies)
-        for result in ns['chi_averaged_pointwise_results']['half_ring'].values():
+        for result in ns['chi_averaged_pointwise_results'].values():
             result['anisotropy'] = result['anisotropy'].assign_coords(energy=energies)
         for pair, source in list(ns['delongchamp_results'].items()):
             ns['delongchamp_results'][pair] = source.assign_coords(energy=energies)

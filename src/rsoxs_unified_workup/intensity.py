@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import configured, select_window, window_metadata
 import numpy as np
 
 from rsoxs_unified_workup.normalization import select_chi_region
@@ -35,6 +36,19 @@ def calculate_ring_mean_intensities(scan_record, processing):
 
     data = data.where(np.isfinite(data) & (data.q <= q_cap))
     settings = processing["normalization"]
+    if configured(processing):
+        selected = select_window(data, processing)
+        metadata = {**window_metadata(processing),
+            "source_product": "flux_correction.flux_corrected", "flux_correction_applied": True,
+            "ring_normalization_applied": False, "exposure_time_correction_applied": False,
+            "q_cap_applied": True, "scan_id": int(scan_record["scan_id"]),
+            "intensity_scale": "relative detector intensity / Au mesh current",
+            "polarization_deg": float(scan_record["polarization_deg"]),
+            "angular_reduction": "equal weight per finite chi bin",
+            **{key: integration[key] for key in ("beam_center_x", "beam_center_y", "mask_pair_id", "mask_id", "beam_center_pass_id")}}
+        mean, count = selected.mean("chi", skipna=True), selected.count("chi")
+        mean.attrs, count.attrs = dict(metadata), dict(metadata)
+        return {"ring_mean": mean, "ring_valid_chi_count": count, **metadata}
     center = float(settings["half_ring_center_degrees"])
     halfwidth = float(settings["half_ring_halfwidth_degrees"])
     if not np.isfinite(center) or not np.isfinite(halfwidth):

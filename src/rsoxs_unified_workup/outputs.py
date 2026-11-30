@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import single_window_api, modes as ring_modes, active as window_active
 import json
 import platform
 import shutil
@@ -166,6 +167,7 @@ def build_detector_image_dataset(scan_record, key):
     return dataset
 
 
+@single_window_api()
 def build_ring_mean_intensity_dataset(scans):
     """Export both flux-corrected ring means and their finite-chi counts."""
     if not scans:
@@ -177,6 +179,8 @@ def build_ring_mean_intensity_dataset(scans):
         "full_ring_valid_chi_count",
         "half_ring_valid_chi_count",
     )
+    if window_active():
+        keys = ("ring_mean", "ring_valid_chi_count")
     reference = next(iter(scans.values()))["integration"]["clean"]
     arrays = {key: [] for key in keys}
     attributes = {key: {} for key in keys}
@@ -207,7 +211,7 @@ def build_ring_mean_intensity_dataset(scans):
             if not isinstance(value, xr.DataArray)
         }
 
-        for mode in ("full_ring", "half_ring"):
+        for mode in ring_modes():
             mean = result[f"{mode}_mean"]
             count = result[f"{mode}_valid_chi_count"]
             for array in (mean, count):
@@ -249,7 +253,8 @@ def build_ring_mean_intensity_dataset(scans):
     return xr.Dataset(
         data_vars,
         attrs={
-            "description": "Flux-corrected full- and half-ring mean intensities",
+            "description": ("Flux-corrected configured-window mean intensity" if window_active()
+                            else "Flux-corrected full- and half-ring mean intensities"),
             **required,
             "angular_reduction": "equal weight per finite chi bin",
             "source_intensity_metadata_by_polarization": metadata,
@@ -257,6 +262,7 @@ def build_ring_mean_intensity_dataset(scans):
     )
 
 
+@single_window_api()
 def build_scan_products_dataset(scans):
     """Collect final and diagnostic products from nested scan records."""
     if not scans:
@@ -292,6 +298,8 @@ def build_scan_products_dataset(scans):
         ),
     ]
 
+    if window_active():
+        products[-1] = ("normalization", ("ring_mean", "ring_valid_chi_count", "ring_normalized"))
     data_vars = {}
 
     for section, keys in products:
@@ -341,6 +349,7 @@ def build_scan_products_dataset(scans):
     return dataset
 
 
+@single_window_api('sector_anisotropy_results')
 def build_sector_anisotropy_dataset(
     sector_anisotropy_results,
 ):
@@ -470,6 +479,7 @@ def build_sector_anisotropy_dataset(
     return dataset
 
 
+@single_window_api('aggregate_results')
 def build_aggregate_anisotropy_dataset(
     aggregate_results,
 ):
@@ -540,6 +550,7 @@ def build_aggregate_anisotropy_dataset(
     return dataset
 
 
+@single_window_api('pointwise_results')
 def build_pointwise_anisotropy_dataset(
     pointwise_results,
 ):
@@ -629,6 +640,7 @@ def build_pointwise_anisotropy_dataset(
     return dataset
 
 
+@single_window_api('results')
 def build_averaged_anisotropy_dataset(
     results,
     pair_id,
@@ -636,7 +648,7 @@ def build_averaged_anisotropy_dataset(
     method,
 ):
     """Stack one pair's averaged products without resampling."""
-    modes = ("full_ring", "half_ring")
+    modes = ring_modes()
 
     if set(results) != set(modes):
         raise ValueError(
@@ -712,6 +724,7 @@ def build_averaged_anisotropy_dataset(
     )
 
 
+@single_window_api('results', 'pointwise_results')
 def build_angular_anisotropy_fit_dataset(
     results, pair_id, reference, pair_q_cap, settings, pointwise_results,
 ):
@@ -721,7 +734,7 @@ def build_angular_anisotropy_fit_dataset(
     q-window bounds, and source metadata. Display percentile limits have
     no role in this export. No fitting or resampling is performed here.
     """
-    modes = ("full_ring", "half_ring")
+    modes = ring_modes()
     fields = (
         "offset", "amplitude", "phase_shift_degrees", "cos_coefficient",
         "sin_coefficient", "rmse", "r_squared", "design_condition_number",
@@ -834,7 +847,7 @@ def build_angular_anisotropy_fit_dataset(
         metadata[mode] = dict(dataset.attrs)
         arrays.append(dataset)
     for name in fields + bounds:
-        if arrays[0][name].dtype != arrays[1][name].dtype:
+        if any(arrays[0][name].dtype != array[name].dtype for array in arrays[1:]):
             raise ValueError(f"Angular fit {pair_id}/{name}: normalization-mode dtypes differ")
     combined = xr.concat(
         arrays,
@@ -878,6 +891,7 @@ def _check_export_grid(value, reference, label, dimensions):
                 )
 
 
+@single_window_api('sector_anisotropy_results', 'pointwise_anisotropy_results', 'chi_averaged_pointwise_results', 'sector_averaged_anisotropy_results', 'global_intensity_ratio_results', 'angular_anisotropy_map_results')
 def build_pair_workup_datasets(
     configuration,
     scans,
@@ -954,9 +968,14 @@ def build_pair_workup_datasets(
         for mode, pairs in results.items():
             if set(pairs) != set(mask_pairs):
                 raise ValueError(f"{name}/{mode}: configured pairs do not match")
+            if window_active():
+                for pair_id, result in pairs.items():
+                    for key in ("chi_start_degrees", "chi_end_degrees"):
+                        if result["anisotropy"].attrs.get(key) != float(processing["normalization"][key]):
+                            raise ValueError(f"{name}/{pair_id}: stale normalization window; recalculate anisotropy")
 
     if angular_anisotropy_map_results is not None:
-        if set(angular_anisotropy_map_results) != {"full_ring", "half_ring"}:
+        if set(angular_anisotropy_map_results) != set(ring_modes()):
             raise ValueError("Angular-fit normalization modes do not match")
         if any(set(results) != set(mask_pairs) for results in angular_anisotropy_map_results.values()):
             raise ValueError("Angular-fit pairs do not match the configuration")
@@ -1038,7 +1057,8 @@ def build_pair_workup_datasets(
                     )
 
             for key in (
-                "half_ring_center_degrees", "half_ring_halfwidth_degrees",
+                *( ("chi_start_degrees", "chi_end_degrees") if window_active()
+                   else ("half_ring_center_degrees", "half_ring_halfwidth_degrees") ),
             ):
                 if record["intensity"].get(key) != float(
                     processing["normalization"][key]
@@ -1048,6 +1068,10 @@ def build_pair_workup_datasets(
                         "Rerun the intensity-calculation cell before exporting."
                     )
 
+            if window_active():
+                for key in ("chi_start_degrees", "chi_end_degrees"):
+                    if record["normalization"].get(key) != float(processing["normalization"][key]):
+                        raise ValueError("Stale normalization window; rerun normalization and anisotropy before exporting")
             for section in (
                 "integration",
                 "dark_integration",
@@ -1212,6 +1236,9 @@ def build_pair_workup_datasets(
             if "configured_no_fit" in selection_methods.values():
                 dataset.attrs["beam_center_selection_methods"] = selection_methods
 
+            if window_active() and name != "delongchamp_anisotropy":
+                dataset.attrs.update({key: float(processing["normalization"][key]) for key in
+                                     ("chi_start_degrees", "chi_end_degrees")})
             datasets[f"pairs/{pair_id}/{name}"] = dataset
 
         # Preserve each scan separately: no alignment across scans'
@@ -1302,7 +1329,7 @@ def build_manifest(configuration, datasets):
     git_status = _git_value("status", "--porcelain")
 
     return {
-        "schema_version": 8,
+        "schema_version": (9 if "chi_start_degrees" in configuration.get("processing", {}).get("normalization", {}) else 8),
         # A successful save is not scientific approval. Reviews are recorded
         # separately, without rewriting this provenance snapshot.
         "review_status": "draft",

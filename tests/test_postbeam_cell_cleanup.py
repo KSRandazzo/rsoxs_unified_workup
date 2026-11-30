@@ -47,8 +47,8 @@ def fixture(pols=(0, 90), shared=False):
            'scans': [{'scan_id': r['scan_id'], 'polarization_deg': p} for p, r in records.items()],
            'processing': {'integration': {'postmask_threshold': 1.},
                           'plotting': {'energies_ev': [284.8, 286.]},
-                          'normalization': {'half_ring_center_degrees': 0.,
-                                            'half_ring_halfwidth_degrees': 90.},
+                          'normalization': {'chi_start_degrees': 90.,
+                                            'chi_end_degrees': 270.},
                           'flux_correction': {'enabled': True}}}
     ns = {'scan': records, 'SCAN_SET_ID': 'example', 'configuration': deepcopy(cfg),
           'workflow': workflow, 'np': np,
@@ -119,7 +119,7 @@ class PostBeamCellTests(unittest.TestCase):
         self.assertNotIn('_anisotropy_review', ns)
         self.assertIsNone(ns['angular_anisotropy_map_results'])
         for pol in records:
-            for key in ('full_ring_normalized', 'half_ring_normalized'):
+            for key in ('ring_normalized',):
                 xr.testing.assert_identical(records[pol]['normalization'][key], expected[pol][key])
 
     def test_fresh_plot_energies_used_in_dark_and_flux_reruns(self):

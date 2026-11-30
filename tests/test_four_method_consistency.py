@@ -47,7 +47,7 @@ class FourMethodTests(unittest.TestCase):
         with patch.object(ns['workup_config'], 'load_scan_set', return_value=ns['configuration']), patch.object(plotting, 'plot_anisotropy_method_comparison') as curves, patch.object(plotting, 'plot_anisotropy_robustness_overview') as maps:
             execute('4741c599', ns)
         self.assertIs(curves.call_args.kwargs['delongchamp_results'], result)
-        self.assertEqual(maps.call_count, 2)
+        self.assertEqual(maps.call_count, 1)
         for call in maps.call_args_list:
             self.assertIs(call.kwargs['delongchamp_results'], result)
         book = json.loads((Path(__file__).resolve().parents[1] / 'notebooks/workup.ipynb').read_text())
@@ -63,7 +63,7 @@ class FourMethodTests(unittest.TestCase):
         with patch.object(plotting, 'show_named_figure', side_effect=lambda fig, name: figures.append(fig)):
             plotting.plot_anisotropy_method_comparison(
                 ns['scan'], ns['chi_averaged_pointwise_results'], ns['sector_averaged_anisotropy_results'],
-                {'half_ring': ns['global_intensity_ratio_results']['half_ring']},
+                ns['global_intensity_ratio_results'],
                 ns['configuration']['processing'], delongchamp_results=result)
         data = next(iter(result.values()))['anisotropy']
         for ax in figures[0].axes:

@@ -42,8 +42,8 @@ def fixture(region='C', pairs=2, scan_type='long'):
         maps[f'pair_{index}'] = {'anisotropy': values.transpose('q', 'energy') if index else values}
         scans[index] = {'scan_id': 42 + index, 'scan_type': scan_type,
                         'data': xr.DataArray(np.zeros(len(energies)), dims='energy', coords={'energy': energies})}
-    return dict(configuration=cfg, scan=scans, SCAN_SET_ID='example', NORMALIZATION_MODE='half_ring',
-                chi_averaged_pointwise_results={'half_ring': maps}, pointwise_energy_summary_results={}, workflow=workflow,
+    return dict(configuration=cfg, scan=scans, SCAN_SET_ID='example', NORMALIZATION_LABEL='χ=90°–270°',
+                chi_averaged_pointwise_results=maps, pointwise_energy_summary_results={}, workflow=workflow,
                 _processed_settings=workflow.numerical_configuration(cfg), _anisotropy_review={'old': True})
 
 
@@ -62,7 +62,6 @@ def execute(ns, vmax=.07):
         exec(compile(tree, str(NOTEBOOK), 'exec'), ns)
     loader.assert_called_once_with(ns['SCAN_SET_ID'])
     diagnostics.assert_called_once_with(ns['pointwise_energy_summary_results'],
-                                       normalization_mode=ns['NORMALIZATION_MODE'],
                                        energy_markers_ev=ns['ENERGY_MARKERS_EV'],
                                        delongchamp_summary_results=ns.get('delongchamp_energy_summary_results'),
                                        energy_range_ev=ns['energy_range'])
@@ -88,13 +87,13 @@ class ExploratoryEnergyCellTests(unittest.TestCase):
                         markers = [float(line.get_ydata()[0]) for line in ax.lines]
                         self.assertEqual(markers, ns['ENERGY_MARKERS_EV'])
                         self.assertTrue(all(line.get_linestyle() == ':' for line in ax.lines))
-                    for ax, (pair_id, result) in zip(figures[0].axes[1:2 * pairs:2], before['half_ring'].items()):
+                    for ax, (pair_id, result) in zip(figures[0].axes[1:2 * pairs:2], before.items()):
                         values = result['anisotropy'].transpose('energy', 'q').sortby('energy')
                         for line, requested in zip(ax.lines, ns['ENERGY_MARKERS_EV']):
                             index = int(np.argmin(abs(values.energy.values - requested)))
                             np.testing.assert_array_equal(line.get_xdata(), values.q.values)
                             np.testing.assert_array_equal(line.get_ydata(), values.isel(energy=index).values)
-                        xr.testing.assert_identical(result['anisotropy'], ns['chi_averaged_pointwise_results']['half_ring'][pair_id]['anisotropy'])
+                        xr.testing.assert_identical(result['anisotropy'], ns['chi_averaged_pointwise_results'][pair_id]['anisotropy'])
                     for row in range(pairs):
                         map_ax, trace_ax = figures[0].axes[2 * row:2 * row + 2]
                         self.assertTrue(map_ax.get_shared_x_axes().joined(map_ax, trace_ax))
@@ -142,10 +141,10 @@ class ExploratoryEnergyCellTests(unittest.TestCase):
         ns['configuration']['processing']['plotting']['energies_ev'] = [299.]
         for record in ns['scan'].values():
             record['data'] = record['data'].assign_coords(energy=[282., 284.75, 286., 299.])
-        for result in ns['chi_averaged_pointwise_results']['half_ring'].values():
+        for result in ns['chi_averaged_pointwise_results'].values():
             result['anisotropy'] = result['anisotropy'].assign_coords(energy=[282., 284.75, 286., 299.])
         figures, _ = execute(ns)
-        pairs = len(ns['chi_averaged_pointwise_results']['half_ring'])
+        pairs = len(ns['chi_averaged_pointwise_results'])
         for ax in figures[0].axes[:2 * pairs:2]:
             self.assertEqual(ax.get_ylim(), (282., 292.))
             self.assertEqual([float(line.get_ydata()[0]) for line in ax.lines], [282.])
@@ -154,11 +153,11 @@ class ExploratoryEnergyCellTests(unittest.TestCase):
 
     def test_missing_or_incompatible_map_is_rejected(self):
         ns = fixture()
-        ns['chi_averaged_pointwise_results']['half_ring'] = {}
+        ns['chi_averaged_pointwise_results'] = {}
         with self.assertRaisesRegex(ValueError, 'No chi-averaged'):
             execute(ns)
         ns = fixture()
-        for result in ns['chi_averaged_pointwise_results']['half_ring'].values():
+        for result in ns['chi_averaged_pointwise_results'].values():
             result['anisotropy'] = result['anisotropy'].assign_coords(energy=[280., 281., 282., 283.])
         with self.assertRaisesRegex(ValueError, 'outside the chi-averaged map'):
             execute(ns)

@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import single_window_api, modes as ring_modes, active as window_active
 """Review-only workflow helpers; no loading, integration, fitting, or writes."""
 from copy import deepcopy
 import numpy as np
@@ -97,6 +98,7 @@ def require_anisotropy_review(token, configuration, pointwise_results, q_range):
         )
 
 
+@single_window_api('energy_reviews')
 def map_references_from_energy_reviews(energy_reviews):
     """Adapt successful multi-energy slice fits to the existing map cross-check."""
     result = {}

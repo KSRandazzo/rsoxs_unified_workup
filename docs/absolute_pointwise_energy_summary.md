@@ -1,7 +1,7 @@
 # Chi-averaged pointwise anisotropy versus energy
 
 The current notebook review starts from the q-capped pointwise anisotropy
-maps, separately for each polarization pair and normalization mode. It does
+maps, separately for each polarization pair using the configured normalization window. It does
 not rerun integration, normalization, or angular fitting.
 
 Its calculation order is:
@@ -21,8 +21,8 @@ Signed angular values can cancel before the absolute value is taken. This
 is deliberately different from averaging abs(A) over chi.
 
 Set `Q_RANGE`, `Q_REDUCTION = "mean"` or `"sum"`, and
-`ABSOLUTE_Q_VALUES` in the calculation cell. Both normalization modes are
-calculated. Set `NORMALIZATION_MODE` in the plotting cell. The shared TOML
+`ABSOLUTE_Q_VALUES` in the calculation cell. One normalization window is
+calculated; result dictionaries are keyed directly by pair. The shared TOML
 `[plotting] energies_ev` list supplies dotted vertical energy markers;
 the centering energy is automatically included for plotting.
 Change calculation options and rerun the calculation and plot cells;

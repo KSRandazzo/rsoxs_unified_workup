@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import single_window_api, modes as ring_modes, active as window_active
 import numpy as np
 import xarray as xr
 
@@ -123,6 +124,7 @@ def calculate_sector_anisotropy(
     }
 
 
+@single_window_api()
 def calculate_sector_anisotropies(
     configuration,
     scans,
@@ -134,7 +136,7 @@ def calculate_sector_anisotropies(
     }
     results = {
         mode: {}
-        for mode in NORMALIZATION_MODES
+        for mode in ring_modes()
     }
 
     for sector in configuration["anisotropy_sectors"]:
@@ -160,7 +162,7 @@ def calculate_sector_anisotropies(
             )
         )
 
-        for mode, normalization_key in NORMALIZATION_MODES.items():
+        for mode, normalization_key in ((mode, "ring_normalized" if mode == "ring" else NORMALIZATION_MODES[mode]) for mode in ring_modes()):
             calculation = calculate_sector_anisotropy(
                 scans=scans,
                 normalization_key=normalization_key,
@@ -303,6 +305,7 @@ def aggregate_one_mode(sector_results):
     }
 
 
+@single_window_api('sector_anisotropy_results')
 def aggregate_anisotropy(sector_anisotropy_results):
     """Calculate all aggregation methods for every mode."""
     return {
@@ -312,6 +315,7 @@ def aggregate_anisotropy(sector_anisotropy_results):
     }
 
 
+@single_window_api()
 def build_pointwise_anisotropy_maps(configuration, scans):
     """Build stitched pointwise maps from q-capped normalization."""
     pairs_by_id = {
@@ -327,7 +331,7 @@ def build_pointwise_anisotropy_maps(configuration, scans):
 
     all_results = {
         mode: {}
-        for mode in NORMALIZATION_MODES
+        for mode in ring_modes()
     }
 
     def sector_patch(polarization, normalization_key, sector):
@@ -360,7 +364,7 @@ def build_pointwise_anisotropy_maps(configuration, scans):
             key=lambda sector: float(sector["chi_center_deg"]),
         )
 
-        for mode, normalization_key in NORMALIZATION_MODES.items():
+        for mode, normalization_key in ((mode, "ring_normalized" if mode == "ring" else NORMALIZATION_MODES[mode]) for mode in ring_modes()):
             parallel_patches = []
             perpendicular_patches = []
 
@@ -433,6 +437,8 @@ def build_pointwise_anisotropy_maps(configuration, scans):
                     **array.attrs,
                     "source_product": "clean",
                     "q_cap_applied": True,
+                    **({key: configuration["processing"]["normalization"][key] for key in
+                       ("chi_start_degrees", "chi_end_degrees")} if window_active() else {}),
                 }
 
             all_results[mode][pair_id] = {
@@ -449,6 +455,7 @@ def build_pointwise_anisotropy_maps(configuration, scans):
     return all_results
 
 
+@single_window_api('pointwise_results')
 def average_pointwise_anisotropy(pointwise_results):
     """Average pointwise anisotropy over chi, separately for each pair."""
     averaged_results = {}
@@ -492,6 +499,7 @@ def average_pointwise_anisotropy(pointwise_results):
     return averaged_results
 
 
+@single_window_api('sector_anisotropy_results')
 def average_sector_anisotropy(sector_anisotropy_results):
     """Average sector anisotropies, separately for each pair and mode."""
     averaged_results = {}
@@ -553,6 +561,7 @@ def average_sector_anisotropy(sector_anisotropy_results):
     return averaged_results
 
 
+@single_window_api('pointwise_results')
 def calculate_global_intensity_ratio(pointwise_results):
     """Pool stitched intensities over chi, then calculate anisotropy."""
     global_results = {}
@@ -623,6 +632,7 @@ def calculate_global_intensity_ratio(pointwise_results):
     return global_results
 
 
+@single_window_api('pointwise_results')
 def summarize_pointwise_energy(
     pointwise_results, q_range, *, q_reduction="mean",
     absolute_q_values=True, require_complete_q_range=False,
@@ -690,6 +700,7 @@ def summarize_pointwise_energy(
     return result
 
 
+@single_window_api('pointwise_results')
 def summarize_energy_diagnostics(
     pointwise_results, delongchamp_results, q_range, *, q_reduction="mean",
     absolute_q_values=True, require_complete_q_range=False,
@@ -779,6 +790,7 @@ def summarize_energy_diagnostics(
     return {"pointwise": pointwise, "delongchamp": cross_ratio}
 
 
+@single_window_api('pointwise_results')
 def summarize_absolute_pointwise_anisotropy(
     pointwise_results,
     q_range,

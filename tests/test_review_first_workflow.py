@@ -212,8 +212,8 @@ class PlotAndNotebookTests(unittest.TestCase):
                 "SCAN_SET_ID": "test", "load_scan_set": lambda _: cfg,
                 "workup_plotting": plotting, "workflow": workflow, "scan": scans,
                 "_processed_settings": workflow.numerical_configuration(cfg),
-                "NORMALIZATION_MODE": "half_ring", "pointwise_energy_summary_results": {},
-                "chi_averaged_pointwise_results": {"half_ring": {"pair": {"anisotropy": values}}},
+                "NORMALIZATION_LABEL": "χ=90°–270°", "pointwise_energy_summary_results": {},
+                "chi_averaged_pointwise_results": {"pair": {"anisotropy": values}},
                 "angular_anisotropy_map_results": {"fixture": True},
             }
             figures = []

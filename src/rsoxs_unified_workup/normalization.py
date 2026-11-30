@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import configured, select_window, window_metadata
 import numpy as np
 import xarray as xr
 
@@ -47,6 +48,19 @@ def normalize_scan(scan_record, processing):
     """Return capped and uncapped chi-normalization products for one scan."""
     settings = processing["normalization"]
     integration = scan_record["integration"]
+    if configured(processing):
+        metadata = window_metadata(processing)
+        def normalize_window(data):
+            selected = select_window(data, processing)
+            selected = selected.where(np.isfinite(selected))
+            mean = selected.mean("chi", skipna=True)
+            count = selected.count("chi")
+            normalized = data / mean.where(np.isfinite(mean) & (mean != 0))
+            for array in (mean, count, normalized):
+                array.attrs = {**array.attrs, **metadata}
+            return {"ring_mean": mean, "ring_valid_chi_count": count, "ring_normalized": normalized}
+        return {**normalize_window(integration["clean"]),
+                "uncapped_q": normalize_window(integration["clean_uncapped_q"]), **metadata}
 
     def normalize_intensity(data):
         half_ring = select_chi_region(

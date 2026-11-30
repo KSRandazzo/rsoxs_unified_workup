@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import single_window_api, modes as ring_modes, active as window_active
 import matplotlib.pyplot as plt
 from rsoxs_unified_workup.figures import show_named_figure
 import numpy as np
@@ -1186,8 +1187,12 @@ def plot_dark_integration_review(
             plt.close(fig)
 
 
+@single_window_api()
 def plot_normalization_review(scans, processing):
     """Compare normalization factors stored inside the scan records."""
+    if window_active():
+        from rsoxs_unified_workup.window_plots import plot_window_normalization
+        return plot_window_normalization(scans, processing)
     first_scan = next(iter(scans.values()))
     first_result = first_scan["normalization"]
 
@@ -1378,6 +1383,7 @@ def plot_flux_correction_review(scans, processing):
             plt.close(fig)
 
 
+@single_window_api('sector_anisotropy_results')
 def plot_sector_anisotropy_review(
     scans,
     sector_anisotropy_results,
@@ -1457,6 +1463,7 @@ def plot_sector_anisotropy_review(
             plt.close(fig)
 
 
+@single_window_api('sector_anisotropy_results')
 def plot_anisotropy_sector_overlays(
     scans,
     configuration,
@@ -1465,7 +1472,7 @@ def plot_anisotropy_sector_overlays(
 ):
     """Overlay configured anisotropy sectors on detector frames."""
     processing = configuration["processing"]
-    full_ring_sectors = sector_anisotropy_results["full_ring"]
+    full_ring_sectors = sector_anisotropy_results["ring" if window_active() else "full_ring"]
 
     for pair in configuration["polarization_pairs"]:
         sectors = [
@@ -1613,6 +1620,7 @@ def plot_anisotropy_sector_overlays(
             plt.close(fig)
 
 
+@single_window_api('aggregate_results')
 def plot_aggregate_anisotropy_comparison(
     scans,
     aggregate_results,
@@ -1739,6 +1747,7 @@ def symmetric_anisotropy_limits(vmax):
     return -vmax, vmax
 
 
+@single_window_api('pointwise_results')
 def plot_pointwise_anisotropy_review(
     scans,
     pointwise_results,
@@ -1897,6 +1906,7 @@ def plot_pointwise_anisotropy_review(
                     plt.close(fig)
 
 
+@single_window_api('pointwise_results', 'averaged_results')
 def plot_chi_averaged_pointwise_review(
     scans,
     pointwise_results,
@@ -2002,6 +2012,7 @@ def plot_chi_averaged_pointwise_review(
                 plt.close(fig)
 
 
+@single_window_api('sector_anisotropy_results', 'averaged_results')
 def plot_sector_averaged_anisotropy_review(
     scans,
     sector_anisotropy_results,
@@ -2117,6 +2128,7 @@ def plot_sector_averaged_anisotropy_review(
                 plt.close(fig)
 
 
+@single_window_api('pointwise_results', 'global_results')
 def plot_global_intensity_ratio_review(
     scans,
     pointwise_results,
@@ -2243,6 +2255,7 @@ def plot_global_intensity_ratio_review(
                 plt.close(fig)
 
 
+@single_window_api('pointwise_averaged_results', 'sector_averaged_results', 'global_results')
 def plot_anisotropy_method_comparison(
     scans,
     pointwise_averaged_results,
@@ -2324,11 +2337,12 @@ def plot_anisotropy_method_comparison(
                 plt.close(fig)
 
 
+@single_window_api()
 def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
     """Verify and plot flux-corrected full- and half-ring mean intensities."""
     from rsoxs_unified_workup.normalization import select_chi_region
 
-    modes = ("full_ring", "half_ring")
+    modes = ring_modes()
     positive_minima, positive_maxima = [], []
 
     for polarization, record in scans.items():
@@ -2349,6 +2363,9 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
             np.testing.assert_array_equal(q_cap.energy.values, source.energy.values)
 
             region = source
+            if mode == "ring":
+                from rsoxs_unified_workup.ring_window import select_window
+                region = select_window(source, processing)
             if mode == "half_ring":
                 region = select_chi_region(
                     source, result["half_ring_center_degrees"],
@@ -2379,7 +2396,7 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
                 positive_minima.append(float(positive.min()))
                 positive_maxima.append(float(positive.max()))
 
-        print(f"{polarization}°: both ring means and contributing counts verified")
+        print(f"{polarization}°: ring means and contributing counts verified")
 
     if not positive_minima:
         raise ValueError("No positive ring-mean intensities are available for log plots")
@@ -2399,12 +2416,12 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
     for polarization, record in scans.items():
         result = record["intensity"]
         indices = review_energy_indices(
-            record, processing, result["full_ring_mean"].energy.values
+            record, processing, result["ring_mean" if window_active() else "full_ring_mean"].energy.values
         )
 
         with plt.style.context("dark_background"):
             fig, axes = plt.subplots(
-                2, 2, figsize=(15, 10), constrained_layout=True
+                len(modes), 2, figsize=(15, 5 * len(modes)), squeeze=False, constrained_layout=True
             )
             for column, mode in enumerate(modes):
                 values = result[f"{mode}_mean"].transpose("energy", "q")
@@ -2413,29 +2430,29 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
                 omitted = int(np.sum(np.isfinite(raw) & (raw <= 0)))
                 print(f"{polarization}°/{mode}: {omitted} nonpositive means omitted from log plots")
 
-                image = axes[0, column].pcolormesh(
+                image = axes[column, 0].pcolormesh(
                     values.q.values, values.energy.values, displayed,
                     shading="auto", cmap=cmap, norm=norm,
                 )
                 title = mode.replace("_", " ").title()
-                axes[0, column].set_title(f"{title}: all energies")
-                axes[0, column].set_ylabel("Energy (eV)")
+                axes[column, 0].set_title(f"{title}: all energies")
+                axes[column, 0].set_ylabel("Energy (eV)")
 
                 for index in indices:
-                    axes[1, column].plot(
+                    axes[column, 1].plot(
                         values.q.values, displayed[index],
                         label=f"{float(values.energy.values[index]):g} eV",
                     )
-                axes[1, column].set_title(f"{title}: selected energies")
-                axes[1, column].set_yscale("log")
-                axes[1, column].set_ylim(vmin, vmax)
-                axes[1, column].set_ylabel("Mean intensity / Au mesh current")
-                axes[1, column].legend()
+                axes[column, 1].set_title(f"{title}: selected energies")
+                axes[column, 1].set_yscale("log")
+                axes[column, 1].set_ylim(vmin, vmax)
+                axes[column, 1].set_ylabel("Mean intensity / Au mesh current")
+                axes[column, 1].legend()
 
             for axis in axes.flat:
                 axis.set_xlabel("q (Å⁻¹)")
             fig.colorbar(
-                image, ax=list(axes[0]),
+                image, ax=list(axes[:, 0]),
                 label="Mean intensity / Au mesh current",
             )
             fig.suptitle(
@@ -2447,6 +2464,7 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
             plt.close(fig)
 
 
+@single_window_api('fit_results')
 def plot_angular_anisotropy_fit_review(
     fit_results,
     normalization_mode="half_ring",
@@ -2595,6 +2613,7 @@ def plot_angular_anisotropy_fit_review(
             plt.close(fig)
 
 
+@single_window_api('comparisons')
 def plot_angular_model_comparison_review(
     comparisons,
     normalization_mode="half_ring",
@@ -2712,6 +2731,7 @@ def plot_angular_model_comparison_review(
             plt.close(fig)
 
 
+@single_window_api('reference_fits')
 def plot_angular_anisotropy_input_review(
     configuration,
     scans,
@@ -2886,6 +2906,7 @@ def plot_angular_anisotropy_input_review(
             plt.close(fig)
 
 
+@single_window_api('waveform_fits')
 def plot_angular_waveform_comparison_review(
     waveform_fits,
     normalization_mode="half_ring",
@@ -3038,6 +3059,7 @@ def plot_angular_waveform_comparison_review(
             plt.close(fig)
 
 
+@single_window_api('map_results', 'slice_fits')
 def plot_angular_anisotropy_map_review(
     map_results,
     normalization_mode="half_ring",
@@ -3313,6 +3335,7 @@ def plot_angular_anisotropy_map_review(
             plt.close(fig)
 
 
+@single_window_api('summary_results')
 def plot_pointwise_energy_diagnostics(
     summary_results, normalization_mode="half_ring", energy_markers_ev=None,
     *, delongchamp_summary_results=None, energy_range_ev=None,
@@ -3418,6 +3441,7 @@ def plot_pointwise_energy_diagnostics(
             plt.close(fig)
 
 
+@single_window_api('pointwise_averaged_results', 'sector_averaged_results', 'global_results')
 def plot_anisotropy_robustness_overview(
     pointwise_averaged_results, sector_averaged_results, global_results,
     normalization_mode="half_ring", energy_markers_ev=None, anisotropy_limit=0.15,
@@ -3463,6 +3487,7 @@ def plot_anisotropy_robustness_overview(
             plt.close(fig)
 
 
+@single_window_api('pointwise_results', 'pointwise_averaged_results', 'sector_results', 'sector_averaged_results', 'global_results')
 def refresh_selected_energy_reviews(
     configuration, scans, pointwise_results, pointwise_averaged_results,
     sector_results, sector_averaged_results, global_results,
@@ -3504,6 +3529,7 @@ def refresh_selected_energy_reviews(
                                      {normalization_mode: global_results[normalization_mode]}, processing)
 
 
+@single_window_api('energy_reviews')
 def plot_review_energy_waveforms(energy_reviews, normalization_mode="half_ring"):
     """One combined sinusoid/triangle review per requested energy and pair."""
     for pair_id, entries in energy_reviews[normalization_mode].items():
@@ -3679,6 +3705,7 @@ def plot_delongchamp_review(
             plt.close(fig)
 
 
+@single_window_api('summary_results')
 def plot_absolute_pointwise_energy_review(
     summary_results,
     *,

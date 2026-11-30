@@ -1,3 +1,4 @@
+from rsoxs_unified_workup.ring_window import single_window_api, modes as ring_modes, active as window_active
 import numpy as np
 import xarray as xr
 
@@ -274,6 +275,7 @@ def _fit_angular_profile(profile, period, harmonics):
     }
 
 
+@single_window_api('reference_fits')
 def compare_angular_models(reference_fits, max_cycles=8, max_harmonics=2):
     """Rank constant and Fourier models on each unchanged q-averaged profile.
 
@@ -536,6 +538,7 @@ def _fit_triangle_profile(profile, period=90.0):
     }
 
 
+@single_window_api('reference_fits')
 def fit_fixed_90_waveforms(reference_fits):
     """Compare a 90-degree sinusoid and triangle on the identical profile.
 
@@ -781,6 +784,7 @@ def fit_pointwise_angular_map(data, q_cap, settings, progress=False, description
     return dataset
 
 
+@single_window_api('pointwise_results')
 def fit_review_energy_waveforms(configuration, scans, pointwise_results):
     """Compare sinusoid/triangle at every configured interesting energy.
 
@@ -829,13 +833,14 @@ def fit_review_energy_waveforms(configuration, scans, pointwise_results):
     return results
 
 
+@single_window_api('pointwise_results')
 def fit_scan_set_angular_maps(configuration, scans, pointwise_results, progress=True):
     """Fit both normalization modes separately on each pair's native grid."""
     from rsoxs_unified_workup.config import get_mask_pairs
 
     pairs = get_mask_pairs(configuration)
     settings = configuration["processing"]["angular_anisotropy_fit"]
-    if set(pointwise_results) != {"full_ring", "half_ring"}:
+    if set(pointwise_results) != set(ring_modes()):
         raise ValueError("Provide full_ring and half_ring pointwise anisotropy results")
     results = {}
     for mode, pair_results in pointwise_results.items():

@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-from rsoxs_unified_workup import anisotropy, config, intensity, plotting, workflow
+from rsoxs_unified_workup import anisotropy, config, intensity, plotting, workflow, normalization
 from test_multi_polarization import product_fixture
 
 NOTEBOOK = Path(__file__).resolve().parents[1] / 'notebooks/workup.ipynb'
@@ -30,10 +30,19 @@ def namespace(arguments):
     cfg = deepcopy(arguments['configuration'])
     cfg['processing']['plotting'] = {'energies_ev': [284.8, 286.]}
     ns = deepcopy(arguments)
+    cfg['processing']['normalization'] = {'chi_start_degrees': 90., 'chi_end_degrees': 270.}
+    for record in ns['scans'].values():
+        record['normalization'] = normalization.normalize_scan(record, cfg['processing'])
+        record['intensity'] = intensity.calculate_ring_mean_intensities(record, cfg['processing'])
+    ns['pointwise_anisotropy_results'] = anisotropy.build_pointwise_anisotropy_maps(cfg, ns['scans'])
+    ns['chi_averaged_pointwise_results'] = anisotropy.average_pointwise_anisotropy(ns['pointwise_anisotropy_results'])
+    ns['sector_anisotropy_results'] = anisotropy.calculate_sector_anisotropies(cfg, ns['scans'])
+    ns['sector_averaged_anisotropy_results'] = anisotropy.average_sector_anisotropy(ns['sector_anisotropy_results'])
+    ns['global_intensity_ratio_results'] = anisotropy.calculate_global_intensity_ratio(ns['pointwise_anisotropy_results'])
     ns.update(configuration=cfg, SCAN_SET_ID=cfg['scan_set']['scan_set_id'],
               scan=ns['scans'], np=np, workflow=workflow, workup_config=config,
               workup_plotting=plotting, load_scan_set=lambda _: deepcopy(cfg),
-              NORMALIZATION_MODE='half_ring')
+              NORMALIZATION_LABEL='χ=90°–270°')
     ns['_integrated_settings'] = workflow.stage_configuration(cfg, 'integration')
     ns['_normalized_settings'] = workflow.stage_configuration(cfg, 'normalization')
     ns['_flux_settings'] = workflow.stage_configuration(cfg, 'flux')
@@ -181,7 +190,7 @@ class AnisotropyDisplayTests(unittest.TestCase):
                     self.assertEqual(fig.axes[0].collections[0].get_clim(), (-.07, .07))
                     self.assertEqual(len(fig.axes), 4)
                 else:
-                    self.assertEqual(len(fig.axes), len(ns['sector_anisotropy_results']['half_ring']) + 1)
+                    self.assertEqual(len(fig.axes), len(ns['sector_anisotropy_results']) + 1)
                     for ax in fig.axes[:-1]:
                         self.assertEqual(ax.collections[0].get_clim(), (-.07, .07))
             plt.close('all')
