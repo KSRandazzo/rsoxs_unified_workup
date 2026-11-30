@@ -1,0 +1,245 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anisotropy stories — April 2026 KSR</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui;background:#10131a;color:#edf1f9}body{margin:0}header,section{padding:20px 28px}header{background:#1a202d;border-bottom:1px solid #3f4a60}h1{margin:0 0 10px;font-size:27px}h2{font-size:21px;margin:8px 0 14px}small,.muted{color:#aeb9cc}a{color:#8ecaff}.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin:18px 0 10px}label.control{display:grid;gap:5px}select,input,button{font:inherit;padding:7px 9px;background:#252e3e;color:inherit;border:1px solid #57627a;border-radius:6px}input[type=number]{width:92px}input[type=checkbox]{accent-color:#f78bdc;width:18px;height:18px}button{cursor:pointer}#error{color:#ffb9ae;min-height:20px}#plotArea{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px}#plot{width:100%;display:block;background:#151c28;border:1px solid #39445b;border-radius:8px;touch-action:none}.samples{background:#1a2230;border:1px solid #39445b;border-radius:8px;padding:12px;max-height:600px;overflow-y:auto}.sample{display:grid;grid-template-columns:24px 26px 1fr;gap:8px;align-items:start;margin:13px 0}.sample strong{display:block}.sample small{display:block;line-height:1.5}.swatch{display:block;margin-top:10px;height:0;border-top:3px solid}.group{font-size:13px;color:#b8c9e5;border-bottom:1px solid #3b465a;padding:8px 0}#detectors{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:1150px}.detector{background:#192130;border:1px solid #39445b;border-radius:8px;padding:12px}.detector canvas{width:100%;height:auto;display:block;background:black}.detector h3{font-size:16px;margin:0 0 10px}.legend{display:flex;gap:20px;flex-wrap:wrap;margin:10px 0;font-size:13px}.legend span:before{content:'';display:inline-block;width:20px;border-top:2px solid var(--color);margin-right:6px}.pink{--color:rgb(255,89,204)}.teal{--color:rgb(0,255,255)}details{margin-top:12px}#hover{font-size:13px;min-height:20px;color:#c8d9ef}@media(max-width:950px){#plotArea{grid-template-columns:1fr}.samples{max-height:initial;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.samples>h3,.samples>.group{grid-column:1/-1}#detectors{grid-template-columns:1fr}header,section{padding:16px}}
+</style>
+<style>
+#plotArea{grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr)}#fringePlot{width:100%;display:block;background:#151c28;border:1px solid #39445b;border-radius:8px}.samples{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 20px;max-height:none}.samples>h3,.samples>.group,.samples>.gradient{grid-column:1/-1}.sample strong{font-size:18px;line-height:1.35}.sample small{margin-top:4px;color:#b7c5d9}.gradient{height:8px;border-radius:4px;background:linear-gradient(to right,rgb(121,91,179),rgb(75,149,216),rgb(41,195,192),rgb(143,211,113),rgb(251,230,123));max-width:400px}.fringe-note{font-size:13px;color:#bccbdf}.legend span:before{border-top-width:3px}@media(max-width:950px){#plotArea{grid-template-columns:1fr}}
+</style>
+<style>
+#plotArea{grid-template-columns:250px minmax(0,1.65fr) minmax(300px,1fr);align-items:start}.samples{grid-column:1;grid-row:1;display:block;max-height:none;overflow:visible}.trace-panel{grid-column:2;min-width:0}.fringe-panel{grid-column:3;min-width:0}.sample{margin:18px 0}.sample strong{font-size:17px}.reference-controls[hidden]{display:none}
+@media(max-width:1200px){#plotArea{grid-template-columns:225px minmax(0,1fr)}.samples{grid-column:1;grid-row:1 / span 2}.trace-panel{grid-column:2;grid-row:1}.fringe-panel{grid-column:2;grid-row:2}}
+@media(max-width:720px){#plotArea{grid-template-columns:1fr}.samples,.trace-panel,.fringe-panel{grid-column:1;grid-row:auto}}
+</style>
+<style>.detector-sample-heading,.detector-unavailable{grid-column:1/-1}.detector-sample-heading{margin:16px 0 0;font-size:18px}.detector-unavailable{color:#ffcfaf}</style>
+<header><h1>Anisotropy stories</h1><small id="stamp"></small>
+<div class="controls">
+<label class="control">Story<select id="story"><option>MW</option><option>Washing</option><option>Chemistry</option></select></label>
+<label class="control">Method<select id="method"><option value="pointwise">Pointwise</option><option value="delongchamp">DeLongchamp</option><option value="classic">PyHyperScattering</option></select></label>
+<label class="control">Polarization pair<select id="pair"><option>0/90</option><option>45/135</option></select></label>
+<label class="control">Energy (eV)<select id="energy"><option value="0">284.8</option><option value="1">286.0</option></select></label>
+<label class="control">χ center (°)<input id="center" type="number" step="1" value="90"></label>
+<label class="control">χ halfwidth (°)<input id="halfwidth" type="number" min="0.1" max="45" step="1" value="45"></label>
+<button id="all">All samples</button><button id="none">None</button></div>
+<small id="convention">Half-open native χ bins; the selected wedge is pink. Only DeLongchamp uses the teal +90° companion. No fits, energy averaging, q averaging or reprocessing.</small>
+<div class="controls"><label class="control">q min<input id="xmin" type="number" step=".005" value="0"></label><label class="control">q max<input id="xmax" type="number" step=".005" value="0.1"></label><label class="control">A min<input id="ymin" type="number" step=".01" value="-.06"></label><label class="control">A max<input id="ymax" type="number" step=".01" value=".02"></label><button id="autoQ">Full usable q range</button></div>
+<div class="controls"><label class="control">Fringe q min<input id="fringeMin" type="number" min="0" step=".001" placeholder="Choose"></label><label class="control">Fringe q max<input id="fringeMax" type="number" min="0" step=".001" placeholder="Choose"></label><label class="control">Comparison measure<select id="measure"><option value="height">Fringe max − min</option><option value="max_reference">Fringe max − reference mean</option><option value="min_reference">Fringe min − reference mean</option></select></label><small>Measurement windows are independent of display limits.</small></div>
+<div id="referenceControls" class="controls reference-controls" hidden><label class="control">Reference q min<input id="referenceMin" type="number" min="0" step=".001" placeholder="Choose"></label><label class="control">Reference q max<input id="referenceMax" type="number" min="0" step=".001" placeholder="Choose"></label><small>Reference mean = equal-weight mean of the native A(q) bins in this separate window. Differences retain their sign.</small></div>
+<div id="error" role="status"></div></header>
+<section><div id="plotArea"><aside id="samples" class="samples"></aside><div class="trace-panel"><svg id="plot" viewBox="0 0 1150 570" aria-label="Anisotropy versus q"></svg><div id="hover"></div><p id="plotNote" class="muted"></p></div><div class="fringe-panel"><svg id="fringePlot" viewBox="0 0 650 570" aria-label="Fringe comparison"></svg><p id="fringeNote" class="fringe-note"></p></div></div></section>
+<section><h2>Diffraction inputs and actual calculation wedges</h2><div class="controls"><label class="control">Review sample<select id="reviewSample"></select></label></div>
+<p id="reviewNote" class="muted"></p><div class="legend"><span class="pink">Selected wedge — current method</span><span class="teal" id="companionLegend">Companion — DeLongchamp only</span></div><div id="detectors"></div>
+<details><summary>Provenance and scope</summary><p>Trace calculations use saved, q-capped clean intensities, their native angular/q grids and each export’s saved normalization window. Pointwise averages pointwise A only over the selected wedge. PyHyperScattering takes the normalized difference of normalized sector means. DeLongchamp uses four unnormalized sector means on common support. Invalid data/denominators remain gaps.</p><p>Final masked detector images are reconstructed from saved raw images, complete darks and saved mask geometry, and verified against both original masked-image fingerprints. Outline projections use the exact selected native bins, current estimator’s usable support and the per-energy pair q cap. They are pixel-center/bin projections, not exact CSR pixel-splitting weights. Intensity display: jet, logarithmic 10–1,000,000 counts. Detector views are visual evidence, not the source of calculations (which use integrated clean).</p><p>Washing groups use at most 5% relative Mw span; groups are ordered largest to smallest. Samples with unknown Mw are kept separate. Unknown wash state is not treated as unwashed. Chemistry labels use saved polymer metadata. These groupings compare recorded metadata; they do not assert chemical equivalence.</p><p id="provenance"></p><div id="warnings"></div></details></section>
+<section class="fringe-note">Fringe height is ΔA = max(A) − min(A) in your shared fringe q window. Alternatively compare its maximum or minimum against the equal-weight mean A in a separate reference q window. Signed differences are not converted to absolute values. No smoothing, periodic fitting or interpolation is used. Samples with invalid/incomplete support or unresolved/edge extrema are flagged. Chemistry uses polymer names rather than Mw on the comparison axis. Bare NPs appear separately from the Mw scale in Washing; no polymer Mw is invented. Mw colors are log-spaced; duplicate-Mw traces use different line styles.</section>
+<script id="report" type="application/json">__REPORT_DATA__</script>
+<script>/*__ENGINE__*/
+const DATA=JSON.parse(document.getElementById('report').textContent),$=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+const colors=['#76baff','#ff9d6e','#9cdb8b','#cfabff','#ffc565','#ff85bb','#7be3db','#bac6e8'];
+const byId=new Map(DATA.samples.map(s=>[s.id,s])),choices={},wedges={'0/90':{center:90,halfwidth:45},'45/135':{center:135,halfwidth:45}},rawCache=new Map();
+for(const name of Object.keys(DATA.stories))choices[name]=new Set(DATA.stories[name].filter(id=>byId.has(id)));
+let renderVersion=0,reviewVersion=0,curves=[],binCache=new Map();
+const methodName=()=>$('method').selectedOptions[0].textContent,activeStory=()=>$('story').value;
+const numeric=id=>{if(!$(id).value.trim())throw Error('Enter '+id);const n=Number($(id).value);if(!Number.isFinite(n))throw Error('Invalid '+id);return n;};
+const element=(tag,attrs={},text)=>{const e=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;};
+const mw=s=>s.mw===null?'Mw not recorded':'Mw='+s.mw.toLocaleString()+' g/mol';
+const isBare=s=>s.id==='ksr213';
+const REVIEW_ALL_KEY='__all__';
+function sampleLabel(s){return s.id+'; '+(isBare(s)?'Bare NPs':(activeStory()==='Chemistry'?(s.polymer||'polymer not recorded')+'; ':'')+mw(s))+'; NP='+(s.diameter??'not recorded')+' nm'+(isBare(s)?'':s.wash==='washed'?'; washed':s.wash==='unwashed'?'':'; wash state unknown');}
+function storySamples(){const found=DATA.stories[activeStory()].map(id=>byId.get(id)).filter(Boolean);if(activeStory()==='Chemistry')return found;if(activeStory()==='Washing')return AnisotropyEngine.washingGroups(found,DATA.washingTolerance).flatMap(g=>g.samples);return found.sort((a,b)=>(b.mw??-Infinity)-(a.mw??-Infinity)||a.id.localeCompare(b.id));}
+function displayStyles(samples){const styles=new Map(),gradient=AnisotropyEngine.mwColors(samples),duplicate=new Map();if(activeStory()==='Washing'){for(const g of AnisotropyEngine.washingGroups(samples,DATA.washingTolerance))for(const s of g.samples)styles.set(s.id,{color:gradient.get(g.samples[0].id),dash:s.wash==='washed'?'10 6':s.wash==='unwashed'?(s.id.endsWith('alt')?'3 4':''):'2 5'});}else samples.forEach((s,i)=>{const n=duplicate.get(s.mw)||0;duplicate.set(s.mw,n+1);styles.set(s.id,{color:activeStory()==='MW'?gradient.get(s.id):colors[i%colors.length],dash:activeStory()==='MW'&&n?'6 4':''});});return styles;}
+async function unpack(encoded,type='float'){if(!globalThis.DecompressionStream)throw Error('This browser needs gzip DecompressionStream support (use a current Chrome/Edge/Firefox browser).');const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));const shuffled=new Uint8Array(await new Response(stream).arrayBuffer()),size=type==='int'?4:8;if(shuffled.length%size)throw Error('Invalid embedded numeric array');const n=shuffled.length/size,restored=new Uint8Array(shuffled.length);for(let b=0;b<size;b++)for(let i=0;i<n;i++)restored[i*size+b]=shuffled[b*n+i];return type==='int'?new Int32Array(restored.buffer):new Float64Array(restored.buffer);}
+async function rawFor(source){if(!rawCache.has(source))rawCache.set(source,unpack(source.clean));return rawCache.get(source);}
+function renderSamples(){
+  const samples=storySamples(),styles=displayStyles(samples),root=$('samples');root.replaceChildren();
+  const h=document.createElement('h3');h.textContent=activeStory()==='MW'?'Molecular weight — included samples':activeStory()==='Washing'?'Washing — matched molecular weights':'Chemistry — included polymers';root.append(h);
+  if(activeStory()!=='Chemistry'){const p=document.createElement('div');p.className='group';p.textContent='Mw color gradient: smaller (purple) → larger (yellow), log-spaced. '+(activeStory()==='Washing'?'Matched Mw shares a color; dashed: washed; solid: unwashed.':'Same-Mw samples also have different line styles.');const band=document.createElement('div');band.className='gradient';root.append(p,band);}
+  let previousMw=null;
+  for(const s of samples){
+    if(activeStory()==='Washing'&&(previousMw===null||styles.get(s.id).color!==previousMw)){const p=document.createElement('div');p.className='group';p.textContent=isBare(s)?'Bare NP control — no polymer Mw':'Matched '+mw(s);root.append(p);previousMw=styles.get(s.id).color;}
+    const label=document.createElement('label');label.className='sample';const input=document.createElement('input');input.type='checkbox';input.checked=choices[activeStory()].has(s.id);input.onchange=()=>{input.checked?choices[activeStory()].add(s.id):choices[activeStory()].delete(s.id);render();};
+    const swatch=document.createElement('span');swatch.className='swatch';swatch.style.borderColor=styles.get(s.id).color;swatch.style.borderTopStyle=styles.get(s.id).dash?'dashed':'solid';
+    const text=document.createElement('span'),strong=document.createElement('strong'),small=document.createElement('small');
+    strong.textContent=isBare(s)?'Bare NPs':activeStory()==='Chemistry'?(s.polymer||'unknown polymer'):activeStory()==='MW'?mw(s):mw(s)+(s.wash==='washed'?' · washed':s.wash==='unwashed'?'':' · wash unknown');
+    small.textContent=s.id+' · NP '+(s.diameter??'not recorded')+' nm'+(activeStory()==='Chemistry'?' · '+mw(s):'')+(activeStory()!=='Washing'&&s.wash==='washed'?' · washed':'');
+    text.append(strong,small);label.append(input,swatch,text);root.append(label);
+  }
+  const missing=DATA.missing[activeStory()];if(missing.length){const p=document.createElement('p');p.textContent='Missing samples skipped: '+missing.join(', ');root.append(p);}
+}
+function axes(xmin,xmax,ymin,ymax){const svg=$('plot');svg.replaceChildren();const x=x=>90+(x-xmin)/(xmax-xmin)*1030,y=y=>505-(y-ymin)/(ymax-ymin)*430;const defs=element('defs'),clip=element('clipPath',{id:'plotClip'});clip.append(element('rect',{x:90,y:75,width:1030,height:430}));defs.append(clip);svg.append(defs);for(let i=0;i<=5;i++){const xv=xmin+(xmax-xmin)*i/5,yv=ymin+(ymax-ymin)*i/5;svg.append(element('line',{x1:x(xv),x2:x(xv),y1:75,y2:505,stroke:'#2d3b50'}),element('text',{x:x(xv),y:530,fill:'#bccbdf','text-anchor':'middle','font-size':14},xv.toPrecision(3)),element('line',{x1:90,x2:1120,y1:y(yv),y2:y(yv),stroke:'#2d3b50'}),element('text',{x:80,y:y(yv)+5,fill:'#bccbdf','text-anchor':'end','font-size':14},yv.toFixed(3)));}if(ymin<0&&ymax>0)svg.append(element('line',{x1:90,x2:1120,y1:y(0),y2:y(0),stroke:'#7e8c9f','stroke-dasharray':'3 4'}));svg.append(element('text',{x:90,y:30,fill:'#eef4ff','font-size':21},activeStory()+' — '+methodName()+'; pol '+$('pair').value+'; '+DATA.energies[Number($('energy').value)]+' eV'),element('text',{x:90,y:55,fill:'#afbed2','font-size':14},'χ='+$('center').value+'° ± '+$('halfwidth').value+'° · Native q grids · Signed A'),element('text',{x:605,y:563,fill:'#cbd9ec','text-anchor':'middle','font-size':17},'q (Å⁻¹)'),element('text',{x:24,y:290,fill:'#cbd9ec',transform:'rotate(-90 24 290)','text-anchor':'middle','font-size':17},'Anisotropy A'));return {x,y};}
+function drawCurves(){const xmin=numeric('xmin'),xmax=numeric('xmax'),ymin=numeric('ymin'),ymax=numeric('ymax');if(xmin>=xmax||ymin>=ymax)throw Error('Minimum limits must be smaller than maximum limits');const {x,y}=axes(xmin,xmax,ymin,ymax);for(const curve of curves){let d='',open=false;for(let i=0;i<curve.source.q.length;i++){const q=curve.source.q[i],a=curve.values[i];if(!Number.isFinite(a)){open=false;continue;}d+=(open?' L':' M')+x(q).toFixed(2)+' '+y(a).toFixed(2);open=true;}const path=element('path',{d,fill:'none',stroke:curve.style.color,'stroke-width':2.2,'stroke-dasharray':curve.style.dash,'clip-path':'url(#plotClip)'});path.append(element('title',{},sampleLabel(curve.sample)+'; '+curve.source.energies[Number($('energy').value)]+' eV'));path.style.cursor='pointer';path.onclick=()=>{$('reviewSample').value=curve.sample.id;review();};$('plot').append(path);}if(!curves.length)$('plot').append(element('text',{x:605,y:295,fill:'#bccbdf','text-anchor':'middle','font-size':19},'No included samples have this pair'));drawFringe(x,y);}
+function drawFringe(traceX,traceY){
+  const svg=$('fringePlot');svg.replaceChildren();
+  const mode=$('measure').value,chemistry=activeStory()==='Chemistry';
+  const quantity=mode==='height'?'Fringe max − min':mode==='max_reference'?'Fringe max − reference mean':'Fringe min − reference mean';
+  svg.append(element('text',{x:80,y:30,fill:'#edf4ff','font-size':20},quantity));
+  if(!$('fringeMin').value.trim()||!$('fringeMax').value.trim()){
+    svg.append(element('text',{x:325,y:260,fill:'#b9cbe0','text-anchor':'middle','font-size':18},'Choose a fringe q window'));
+    $('fringeNote').textContent='Set Fringe q min/max above. No bounds are assumed.';return;
+  }
+  let lower,upper,referenceLower=null,referenceUpper=null;
+  try{
+    lower=numeric('fringeMin');upper=numeric('fringeMax');
+    if(lower<0||lower>=upper)throw Error('Invalid fringe q window');
+    if(mode!=='height'){
+      if(!$('referenceMin').value.trim()||!$('referenceMax').value.trim()){
+        svg.append(element('text',{x:325,y:260,fill:'#b9cbe0','text-anchor':'middle','font-size':18},'Choose a separate reference q window'));
+        $('fringeNote').textContent='Set Reference q min/max to calculate the mean A.';return;
+      }
+      referenceLower=numeric('referenceMin');referenceUpper=numeric('referenceMax');
+      if(referenceLower<0||referenceLower>=referenceUpper)throw Error('Invalid reference q window');
+    }
+  }catch(e){$('fringeNote').textContent=e.message;return;}
+  const windowLines=(bounds,color,dash)=>{
+    for(const q of bounds)$('plot').append(element('line',{x1:traceX(q),x2:traceX(q),y1:75,y2:505,stroke:color,'stroke-width':1.4,'stroke-dasharray':dash,'clip-path':'url(#plotClip)'}));
+  };
+  windowLines([lower,upper],'#f5c47c','4 5');
+  if(mode!=='height')windowLines([referenceLower,referenceUpper],'#75e3e2','2 5');
+  const points=[],skipped=[];
+  for(const curve of curves){
+    const measure=AnisotropyEngine.fringeMeasurement(curve.source.q,curve.values,lower,upper,curve.source.caps[Number($('energy').value)],mode,referenceLower,referenceUpper);
+    const hasAxis=chemistry||isBare(curve.sample)||(Number.isFinite(curve.sample.mw)&&curve.sample.mw>0);
+    if(measure.status!=='measured'||!hasAxis){skipped.push(curve.sample.id+': '+(measure.reason||'Mw missing'));continue;}
+    points.push({curve,measure});
+    const extrema=mode==='height'?[['max',measure.maximum],['min',measure.minimum]]:mode==='max_reference'?[['max',measure.maximum]]:[['min',measure.minimum]];
+    for(const [kind,node]of extrema){
+      const marker=element('circle',{cx:traceX(node.q),cy:traceY(node.a),r:4,fill:kind==='max'?curve.style.color:'#151c28',stroke:curve.style.color,'stroke-width':1.8,'clip-path':'url(#plotClip)'});
+      marker.append(element('title',{},curve.sample.id+' '+kind+': A='+node.a.toPrecision(5)+'; q='+node.q.toPrecision(5)));$('plot').append(marker);
+    }
+    if(measure.reference){
+      const ref=measure.reference,line=element('line',{x1:traceX(ref.lower),x2:traceX(ref.upper),y1:traceY(ref.mean),y2:traceY(ref.mean),stroke:curve.style.color,'stroke-width':2,'stroke-dasharray':'2 3','clip-path':'url(#plotClip)'});
+      line.append(element('title',{},curve.sample.id+' reference mean A='+ref.mean.toPrecision(6)+'; n='+ref.n+' native q bins'));$('plot').append(line);
+    }
+  }
+  svg.append(element('text',{x:80,y:55,fill:'#afbed2','font-size':14},'Fringe q='+lower+'–'+upper+' Å⁻¹'));
+  if(mode!=='height')svg.append(element('text',{x:80,y:75,fill:'#afbed2','font-size':14},'Reference q='+referenceLower+'–'+referenceUpper+' Å⁻¹; equal-bin mean'));
+  if(!points.length){
+    svg.append(element('text',{x:325,y:285,fill:'#b9cbe0','text-anchor':'middle','font-size':17},'No complete measurements in these windows'));
+    $('fringeNote').textContent=skipped.join(' · ')||'No included samples';return;
+  }
+  let bottom=Math.min(0,...points.map(p=>p.measure.value)),top=Math.max(0,...points.map(p=>p.measure.value));
+  const span=top-bottom||.001;bottom=mode==='height'?0:bottom-span*.08;top+=span*.12;
+  const y=a=>475-(a-bottom)/(top-bottom)*375;
+  for(let i=0;i<=4;i++){
+    const a=bottom+(top-bottom)*i/4;
+    svg.append(element('line',{x1:85,x2:610,y1:y(a),y2:y(a),stroke:'#2d3b50'}),element('text',{x:77,y:y(a)+5,fill:'#bdcde2','text-anchor':'end','font-size':15},a.toPrecision(3)));
+  }
+  if(bottom<0&&top>0)svg.append(element('line',{x1:85,x2:610,y1:y(0),y2:y(0),stroke:'#8392a7','stroke-dasharray':'3 4'}));
+  let pointX;
+  if(chemistry){
+    const category=s=>s.polymer||'Unknown polymer',categories=[...new Set(storySamples().map(category))];
+    const spacing=525/Math.max(1,categories.length),base=s=>85+(categories.indexOf(category(s))+.5)*spacing;
+    for(const name of categories){
+      const x=85+(categories.indexOf(name)+.5)*spacing;
+      svg.append(element('line',{x1:x,x2:x,y1:100,y2:475,stroke:'#2d3b50'}),element('text',{x,y:514,fill:'#bdcde2','text-anchor':'middle','font-size':18},name));
+    }
+    pointX=point=>{
+      const siblings=points.filter(p=>category(p.curve.sample)===category(point.curve.sample));
+      return base(point.curve.sample)+(siblings.indexOf(point)-(siblings.length-1)/2)*Math.min(18,spacing*.12);
+    };
+  }else{
+    const weighted=points.filter(p=>!isBare(p.curve.sample)),bare=points.filter(p=>isBare(p.curve.sample));
+    const left=bare.length?190:85,width=610-left;
+    let lo=weighted.length?Math.min(...weighted.map(p=>Math.log10(p.curve.sample.mw))):0,hi=weighted.length?Math.max(...weighted.map(p=>Math.log10(p.curve.sample.mw))):1;
+    if(lo===hi){lo-=.1;hi+=.1;}else{const pad=(hi-lo)*.06;lo-=pad;hi+=pad;}
+    const mwX=mw=>left+(Math.log10(mw)-lo)/(hi-lo)*width;
+    if(weighted.length)for(let i=0;i<=3;i++){
+      const lx=lo+(hi-lo)*i/3,x=mwX(10**lx);
+      svg.append(element('line',{x1:x,x2:x,y1:100,y2:475,stroke:'#2d3b50'}),element('text',{x,y:514,fill:'#bdcde2','text-anchor':'middle','font-size':15},(10**lx).toPrecision(2)));
+    }
+    if(bare.length){
+      const x=weighted.length?127:347;
+      svg.append(element('text',{x,y:514,fill:'#bdcde2','text-anchor':'middle','font-size':15},'Bare NPs'));
+      if(weighted.length)svg.append(element('line',{x1:170,x2:170,y1:100,y2:475,stroke:'#72829b','stroke-dasharray':'4 5'}));
+    }
+    pointX=point=>isBare(point.curve.sample)?(weighted.length?127:347):mwX(point.curve.sample.mw);
+  }
+  svg.append(element('text',{x:347,y:555,fill:'#d1def0','text-anchor':'middle','font-size':18},chemistry?'Polymer chemistry':'Mw (g/mol; log scale) / bare control'),element('text',{x:23,y:290,fill:'#d1def0','text-anchor':'middle',transform:'rotate(-90 23 290)','font-size':17},mode==='height'?'Fringe height ΔA':'Signed A difference'));
+  for(const point of points){
+    const {curve,measure}=point,cx=pointX(point),cy=y(measure.value),washed=curve.sample.wash==='washed',bare=isBare(curve.sample);
+    const marker=bare?element('path',{d:'M '+cx+' '+(cy-8)+' L '+(cx+8)+' '+(cy+7)+' L '+(cx-8)+' '+(cy+7)+' Z',fill:'#151c28',stroke:curve.style.color,'stroke-width':2.5}):washed?element('path',{d:'M '+cx+' '+(cy-7)+' L '+(cx+7)+' '+cy+' L '+cx+' '+(cy+7)+' L '+(cx-7)+' '+cy+' Z',fill:curve.style.color}):element('circle',{cx,cy,r:6,fill:'#151c28',stroke:curve.style.color,'stroke-width':2.5});
+    marker.append(element('title',{},sampleLabel(curve.sample)+'; '+quantity+'='+measure.value.toPrecision(6)+'; max q='+measure.maximum.q.toPrecision(5)+'; min q='+measure.minimum.q.toPrecision(5)+(measure.reference?'; reference mean='+measure.reference.mean.toPrecision(6)+'; n='+measure.reference.n:'')));
+    marker.style.cursor='pointer';marker.onclick=()=>{$('reviewSample').value=curve.sample.id;review();};svg.append(marker);
+  }
+  $('fringeNote').textContent=points.length+' measured samples. No trend fit. '+(chemistry?'Polymer names are categories; same-chemistry samples are offset only for visibility. ':'Open circles: unwashed; diamonds: washed; triangles: bare NPs. ')+(mode==='height'?'':'Differences are signed extremum − reference mean. ')+(skipped.length?'Skipped: '+skipped.join(' · '):'');
+}
+async function render(){
+  const version=++renderVersion;$('error').textContent='';
+  try{
+    const samples=storySamples(),styles=displayStyles(samples),selected=samples.filter(s=>choices[activeStory()].has(s.id)),pair=$('pair').value,ei=Number($('energy').value),center=numeric('center'),halfwidth=numeric('halfwidth');
+    wedges[pair]={center,halfwidth};renderSamples();const next=[];
+    for(const sample of selected){
+      const source=DATA.sources.find(s=>s.sample===sample.id&&s.pair===pair);if(!source)continue;
+      const raw=await rawFor(source);if(version!==renderVersion)return;
+      const calc=AnisotropyEngine.calculate(source,raw,ei,center,halfwidth);
+      next.push({sample,source,calculation:calc,values:calc[$('method').value],style:styles.get(sample.id)});
+    }
+    if(version!==renderVersion)return;curves=next;drawCurves();
+    $('plotNote').textContent=curves.length+' samples · Click a trace or a fringe-height marker to inspect its diffraction inputs. '+(activeStory()==='Chemistry'?'Colors identify samples.':'Colors follow Mw; line styles distinguish matched samples.');
+    const select=$('reviewSample'),old=select.value;select.replaceChildren();
+    const allOption=document.createElement('option');allOption.value=REVIEW_ALL_KEY;allOption.textContent='All included samples';select.append(allOption);
+    for(const c of curves){const o=document.createElement('option');o.value=c.sample.id;o.textContent=sampleLabel(c.sample);select.append(o);}
+    select.value=old===REVIEW_ALL_KEY||curves.some(c=>c.sample.id===old)?old:(curves[0]?.sample.id||REVIEW_ALL_KEY);await review();
+  }catch(e){
+    if(version===renderVersion){curves=[];reviewVersion++;$('plot').replaceChildren();$('fringePlot').replaceChildren();$('fringeNote').textContent='';$('detectors').replaceChildren();$('reviewNote').textContent='';$('error').textContent=e.message;}
+  }
+}
+function pixelOutline(mapping,footprint,support,selector,nq,width,height,color,ctx){
+  const pixels=new Uint8Array(mapping.length),aperture=new Uint8Array(mapping.length);
+  for(let i=0;i<mapping.length;i++){pixels[i]=mapping[i]>=0&&support[mapping[i]]?1:0;aperture[i]=footprint&&footprint[i]>=0&&selector[Math.floor(footprint[i]/nq)]?1:0;}
+  const thin=AnisotropyEngine.boundaryPixels(pixels,width,height),outer=AnisotropyEngine.boundaryPixels(aperture,width,height),edge=new ImageData(width,height);
+  const ink=(x,y)=>{const i=y*width+x;if(!pixels[i])return;const j=((height-1-y)*width+x)*4;edge.data[j]=color[0];edge.data[j+1]=color[1];edge.data[j+2]=color[2];edge.data[j+3]=255;};
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=y*width+x;if(thin[i])ink(x,y);if(outer[i]&&pixels[i])for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(dx*dx+dy*dy<=9&&x+dx>=0&&x+dx<width&&y+dy>=0&&y+dy<height)ink(x+dx,y+dy);}
+  const overlay=document.createElement('canvas');overlay.width=width;overlay.height=height;overlay.getContext('2d').putImageData(edge,0,0);ctx.drawImage(overlay,0,0);
+}
+async function review(){
+  const version=++reviewVersion,root=$('detectors'),all=$('reviewSample').value===REVIEW_ALL_KEY;
+  const selected=all?curves:curves.filter(c=>c.sample.id===$('reviewSample').value);
+  const method=$('method').value,ei=Number($('energy').value);
+  root.replaceChildren();$('companionLegend').hidden=method!=='delongchamp';
+  if(!selected.length){$('reviewNote').textContent='Include at least one sample to review diffraction inputs.';binCache.clear();return;}
+  const scope=all?selected.length+' included samples':sampleLabel(selected[0].sample);
+  const caption=scope+'; pol '+$('pair').value+'; Energy '+DATA.energies[ei]+' eV. Thick outer boundaries follow each selected native-bin aperture and q cap; thin lines retain pixel-level usable support.';
+  $('reviewNote').textContent=caption;
+  let shown=0,unavailable=0;
+  for(const curve of selected){
+    const detector=curve.source.detector;
+    if(all){
+      const heading=document.createElement('h3');heading.className='detector-sample-heading';
+      heading.textContent=sampleLabel(curve.sample)+'; Energy '+curve.source.energies[ei]+' eV'+(detector?'; fingerprints verified at '+detector.verifiedEnergy+' eV':'');root.append(heading);
+    }
+    if(!detector){
+      const message='Verified detector reconstruction unavailable for '+curve.sample.id+'/'+curve.source.pair+'. No raw or approximate images are substituted.';
+      if(all){const p=document.createElement('p');p.className='detector-unavailable';p.textContent=message;root.append(p);}else $('reviewNote').textContent=message;
+      unavailable++;continue;
+    }
+    const frames=detector.frames.filter(f=>f.energyIndex===ei);
+    binCache=new Map([...binCache].filter(([f])=>frames.includes(f)));
+    for(const frame of frames){
+      const [maps,img]=await Promise.all([
+        binCache.has(frame)?binCache.get(frame):Promise.all([unpack(frame.bins,'int'),frame.apertureBins?unpack(frame.apertureBins,'int'):null]),
+        new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Detector PNG failed to load for '+curve.sample.id));img.src=frame.image;}),
+      ]);
+      if(version!==reviewVersion)return;
+      binCache.set(frame,maps);const [map,footprint]=maps;
+      const card=document.createElement('div');card.className='detector';
+      const title=document.createElement('h3'),parallel=curve.source.polarizations[curve.calculation.selectors.parallel];
+      title.textContent=curve.sample.id+'; pol='+frame.pol+'° — selected wedge '+(frame.pol===parallel?'parallel':'perpendicular')+'; q cap '+frame.qCap.toPrecision(4)+' Å⁻¹';
+      const canvas=document.createElement('canvas');canvas.width=frame.width;canvas.height=frame.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+      pixelOutline(map,footprint,curve.calculation.support[method],curve.calculation.selectors.selected,curve.source.q.length,frame.width,frame.height,[255,89,204],ctx);
+      if(method==='delongchamp')pixelOutline(map,footprint,curve.calculation.support.companion,curve.calculation.selectors.companion,curve.source.q.length,frame.width,frame.height,[0,255,255],ctx);
+      card.append(title,canvas);root.append(card);
+    }
+    shown++;
+    if(all)$('reviewNote').textContent=caption+' Displaying '+shown+' / '+selected.length+' sample pairs…';
+  }
+  if(version!==reviewVersion)return;
+  if(all)$('reviewNote').textContent=caption+' Displayed '+shown+' sample pairs'+(unavailable?'; '+unavailable+' unavailable.':'.');
+  else if(!unavailable)$('reviewNote').textContent=caption+' Both masked-image fingerprints verified at '+selected[0].source.detector.verifiedEnergy+' eV.';
+}
+$('stamp').textContent='Snapshot '+DATA.generatedAt+' · Latest April 2026 KSR repeats · Includes drafts · No automatic refresh';$('provenance').textContent=DATA.latestRule;for(const w of DATA.warnings){const p=document.createElement('p');p.textContent=w;$('warnings').append(p);}
+for(const id of ['story','method','energy','center','halfwidth'])$(id).addEventListener('change',render);$('pair').onchange=()=>{$('center').value=wedges[$('pair').value].center;$('halfwidth').value=wedges[$('pair').value].halfwidth;render();};for(const id of ['xmin','xmax','ymin','ymax'])$(id).onchange=()=>{try{$('error').textContent='';drawCurves();}catch(e){$('error').textContent=e.message;}};$('reviewSample').onchange=()=>review().catch(e=>$('error').textContent=e.message);$('all').onclick=()=>{choices[activeStory()]=new Set(storySamples().map(s=>s.id));render();};$('none').onclick=()=>{choices[activeStory()].clear();render();};$('autoQ').onclick=()=>{const caps=curves.map(c=>c.source.caps[Number($('energy').value)]);if(caps.length){$('xmin').value=0;$('xmax').value=Math.max(...caps);drawCurves();}};
+for(const id of ['fringeMin','fringeMax','referenceMin','referenceMax','measure'])$(id).onchange=()=>{try{$('referenceControls').hidden=$('measure').value==='height';drawCurves();}catch(e){$('fringeNote').textContent=e.message;}};
+$('plot').onpointermove=e=>{if(!curves.length)return;const box=$('plot').getBoundingClientRect(),sx=(e.clientX-box.left)/box.width*1150,q=numeric('xmin')+(sx-90)/1030*(numeric('xmax')-numeric('xmin'));const parts=[];for(const c of curves){let idx=0;for(let i=1;i<c.source.q.length;i++)if(Math.abs(c.source.q[i]-q)<Math.abs(c.source.q[idx]-q))idx=i;const a=c.values[idx];if(Number.isFinite(a))parts.push(c.sample.id+': '+a.toFixed(5)+' @ q='+c.source.q[idx].toPrecision(4));}$('hover').textContent=parts.join(' · ');};
+globalThis.ksrReport={data:DATA,engine:AnisotropyEngine,get curves(){return curves;},render};render();
+</script></html>

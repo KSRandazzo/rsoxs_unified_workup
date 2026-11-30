@@ -6,3 +6,4 @@ xarray
 zarr>=2.18,<3
 numcodecs
 ipykernel
+Pillow  # Offline report preview and masked-image rendering.
