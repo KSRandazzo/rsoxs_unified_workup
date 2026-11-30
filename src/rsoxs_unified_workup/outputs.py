@@ -117,8 +117,8 @@ def _stack_by_polarization(
 
 def build_detector_image_dataset(scan_record, key):
     """Preserve loaded images/darks or the actual final boolean detector mask."""
-    if key not in ("data", "darks", "final_mask"):
-        raise ValueError("Detector export key must be 'data', 'darks' or 'final_mask'")
+    if key not in ("data", "darks", "final_mask", "data_before_dark"):
+        raise ValueError("Unknown detector export key")
 
     array = scan_record[key]
     if not isinstance(array, xr.DataArray):
@@ -159,6 +159,7 @@ def build_detector_image_dataset(scan_record, key):
             "Loaded detector images before workup masking and integration"
             if key == "data"
             else "All loaded detector dark frames" if key == "darks"
+            else "Actual before-dark loader operands in the exported image representation" if key == "data_before_dark"
             else "Actual final energy-dependent detector mask used for integration"
         ),
         "scan_id": int(scan_record["scan_id"]),
@@ -188,12 +189,38 @@ def build_detector_image_dataset(scan_record, key):
             scan_record["dark_integration"]["dark_frame_index"]
         )
 
+    if key in ("data", "darks", "data_before_dark"):
+        audit = scan_record.get("dark_subtraction")
+        dataset.attrs["dark_subtraction_provenance_recorded"] = audit is not None
+        if audit is not None:
+            dataset.attrs["dark_subtraction_provenance"] = deepcopy(audit.attrs["provenance"])
+        if key == "data":
+            dataset.attrs["processing_stage"] = array.attrs.get("processing_stage", "not explicitly recorded by legacy loading")
+
     if get_polarization_layout(scan_record) == "within_run":
         dataset.attrs["polarization_layout"] = "within_run"
         dataset.attrs["polarization_selection"] = scan_record["polarization_selection"]
         if key == "darks":
             dataset.attrs["dark_frame_scope"] = "complete_source_run"
 
+    return dataset
+
+
+def build_dark_subtraction_dataset(scan_record):
+    """Save actual per-image selection and reverify it against current arrays."""
+    from rsoxs_unified_workup.dark_audit import validate_dark_subtraction
+    checked = {**scan_record, "dark_subtraction": scan_record["dark_subtraction"].copy(deep=False)}
+    dataset = validate_dark_subtraction(checked)
+    original_indexes = {}
+    for dim in dataset.dims:
+        index = dataset.indexes.get(dim)
+        if isinstance(index, pd.MultiIndex):
+            original_indexes[dim] = list(index.names)
+            dataset = dataset.reset_index(dim)
+    dataset.attrs = {**deepcopy(dataset.attrs),
+                     "scan_id": int(scan_record["scan_id"]),
+                     "polarization_deg": float(scan_record["polarization_deg"]),
+                     "source_scan_key": "dark_subtraction", "original_multi_indexes": original_indexes}
     return dataset
 
 
@@ -1330,7 +1357,12 @@ def build_pair_workup_datasets(
         # detector coordinates, timestamps, or dark-frame counts.
         for record in pair_scans.values():
             scan_id = int(record["scan_id"])
-            for key in ("data", "darks", "final_mask"):
+            audit_keys = ("data_before_dark", "dark_subtraction")
+            has_audit = any(key in record for key in audit_keys)
+            if has_audit and not all(key in record for key in audit_keys):
+                raise ValueError("Partial dark audit: reload the scans before exporting")
+            keys = ("data", "darks", "final_mask", *audit_keys) if has_audit else ("data", "darks", "final_mask")
+            for key in keys:
                 base = f"pairs/{pair_id}/scans/{scan_id}"
                 if layout == "within_run":
                     # Run ID alone is not a unique member of a mixed run.
@@ -1338,10 +1370,8 @@ def build_pair_workup_datasets(
                 group_name = f"{base}/{key}"
                 if group_name in datasets:
                     raise ValueError(f"Duplicate detector export group: {group_name}")
-                datasets[group_name] = build_detector_image_dataset(
-                    record,
-                    key,
-                )
+                datasets[group_name] = (build_dark_subtraction_dataset(record) if key == "dark_subtraction"
+                                        else build_detector_image_dataset(record, key))
 
     return datasets
 
@@ -1414,7 +1444,7 @@ def build_manifest(configuration, datasets):
     git_status = _git_value("status", "--porcelain")
 
     return {
-        "schema_version": 10,
+        "schema_version": 11 if any(name.endswith("/dark_subtraction") for name in datasets) else 10,
         # A successful save is not scientific approval. Reviews are recorded
         # separately, without rewriting this provenance snapshot.
         "review_status": "draft",
@@ -1442,6 +1472,13 @@ def build_manifest(configuration, datasets):
             dataset.attrs["polarization_pair_id"]: _json_ready(dataset.attrs["beam_center_review"])
             for name, dataset in datasets.items()
             if name.endswith("/scan_products") and "beam_center_review" in dataset.attrs
+        },
+        "dark_subtraction_audits": {
+            name: {"provenance": _json_ready(dataset.attrs["provenance"]),
+                   "reconstruction_passed": bool(dataset.attrs["reconstruction_passed"]),
+                   "frames": {key: _json_ready(array.values) for key, array in dataset.data_vars.items()},
+                   "energy_ev": _json_ready(dataset.energy.values)}
+            for name, dataset in datasets.items() if name.endswith("/dark_subtraction")
         },
     }
 
@@ -1477,7 +1514,7 @@ def _zarr_encoding(dataset):
                 for dimension in variable.dims
             )
         }
-        if name == "final_mask":
+        if name == "final_mask" or (dataset.attrs.get("source_scan_key") == "dark_subtraction" and variable.dtype.kind in "biu"):
             # False is valid data, not a missing-value sentinel. Keep bool on read.
             encoding[name]["_FillValue"] = None
 

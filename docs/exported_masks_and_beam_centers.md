@@ -1,6 +1,8 @@
 # Final detector masks and fitted beam-center medians
 
-New saves use export schema 10. No reprocessing, center fitting, mask
+Saves with the dark-subtraction audit use schema 11; legacy in-memory records
+without that capture retain schema 10. See [dark_subtraction_audit.md](dark_subtraction_audit.md)
+for before-dark images and actual applied-dark provenance. No reprocessing, center fitting, mask
 reconstruction or figure archiving is performed by these export additions.
 Existing exports are not edited or automatically migrated.
 

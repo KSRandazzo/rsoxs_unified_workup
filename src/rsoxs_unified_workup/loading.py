@@ -164,8 +164,10 @@ def _select_polarization(data, scan_id, polarization, layout):
     return image, flux[indices].copy(), provenance
 
 
-def load_scans(loader, scan_set_data):
+def load_scans(loader, scan_set_data, capture_dark_audit=False):
     """Load each physical run once and return one record per polarization."""
+    if not isinstance(capture_dark_audit, bool):
+        raise TypeError("capture_dark_audit must be boolean")
     sample = scan_set_data["sample"]
     scan_set = scan_set_data["scan_set"]
     layout = get_polarization_layout(scan_set)
@@ -176,10 +178,12 @@ def load_scans(loader, scan_set_data):
     for scan_id in dict.fromkeys(identity[0] for identity in records):
         # Explicit dimensions avoid a loader heuristic dropping polarization
         # for plans whose name contains 'full' or 'short'.
-        if layout == "within_run":
-            source = loader.loadRun(scan_id, dims=["energy", "polarization"])
+        options = {"dims": ["energy", "polarization"]} if layout == "within_run" else {}
+        if capture_dark_audit:
+            from rsoxs_unified_workup.dark_audit import load_run_with_dark_audit
+            source, audit = load_run_with_dark_audit(loader, scan_id, **options)
         else:
-            source = loader.loadRun(scan_id)
+            source = loader.loadRun(scan_id, **options)
         for configured_id, polarization in records:
             if configured_id != scan_id:
                 continue
@@ -187,6 +191,23 @@ def load_scans(loader, scan_set_data):
             loaded_scans[polarization] = _loaded_record(
                 sample, scan_set, scan_id, polarization, data, flux, provenance, base_description,
             )
+            if capture_dark_audit:
+                indices = provenance["source_frame_indices"]
+                source_dim = source.energy.dims[0]
+                before = data.copy(data=audit["data_before_dark"].isel({source_dim: indices}).values)
+                before.attrs = {**deepcopy(data.attrs), "processing_stage": "before_dark_subtraction",
+                                "dark_subtraction_applied": False,
+                                "frame_representation": audit["data_before_dark"].attrs["frame_representation"]}
+                before.name = "data_before_dark"
+                from rsoxs_unified_workup.dark_audit import frame_table
+                table = frame_table(data)
+                for key, array in audit["dark_subtraction"].data_vars.items():
+                    table[key] = ("system", array.isel({source_dim: indices}).values)
+                    table[key].attrs = deepcopy(array.attrs)
+                table.attrs = deepcopy(audit["dark_subtraction"].attrs)
+                table.attrs["polarization_selection"] = deepcopy(provenance)
+                loaded_scans[polarization].update(data_before_dark=before, dark_subtraction=table,
+                                                darks=audit["darks"].copy(deep=False))
     return loaded_scans
 
 

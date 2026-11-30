@@ -6,6 +6,17 @@ def load_dark_frames(loader, scans):
         if scan_id not in darks_by_run:
             darks_by_run[scan_id] = _load_run_darks(loader, scan_id)
         darks = darks_by_run[scan_id].copy(deep=False)
+        if "dark_subtraction" in scan_data:
+            import numpy as np
+            import xarray as xr
+            if not np.array_equal(scan_data["darks"].values, darks.values, equal_nan=True):
+                raise ValueError("Refetched dark frames differ from the captured subtraction stack; reload the scans")
+            for coordinate in ("pix_y", "pix_x"):
+                if coordinate not in darks.coords:
+                    darks = darks.assign_coords({coordinate: scan_data["darks"][coordinate]})
+            xr.testing.assert_equal(scan_data["darks"], darks)
+            # Keep the independent snapshot that was actually subtracted.
+            darks = scan_data["darks"]
         scan_data["darks"] = darks
         print(
             f"Scan {scan_id}, polarization={polarization}°: "
@@ -19,28 +30,8 @@ def _load_run_darks(loader, scan_id):
     """Preserve the existing whole-run dark-loading behavior."""
     run = loader.c[scan_id]
     dark_dataset = run["dark"]["data"].read()
-    darks = dark_dataset["Wide Angle CCD Detector_image"].squeeze().load()
-    if darks.ndim not in (2, 3):
-        raise ValueError(f"Unexpected dark-frame shape for scan {scan_id}: {darks.shape}")
-
-    spatial_dimensions = darks.dims[-2:]
-    rename_dimensions = {}
-
-    if spatial_dimensions[0] != "pix_y":
-        rename_dimensions[spatial_dimensions[0]] = "pix_y"
-
-    if spatial_dimensions[1] != "pix_x":
-        rename_dimensions[spatial_dimensions[1]] = "pix_x"
-
-    if darks.ndim == 3 and darks.dims[0] != "time":
-        rename_dimensions[darks.dims[0]] = "time"
-
-    darks = darks.rename(rename_dimensions)
-
-    if darks.ndim == 2:
-        darks = darks.expand_dims("time")
-
-    return darks
+    from rsoxs_unified_workup.dark_audit import prepare_dark_frames
+    return prepare_dark_frames(dark_dataset["Wide Angle CCD Detector_image"])
 
 
 def build_dark_masks(scans, cutoffs):
