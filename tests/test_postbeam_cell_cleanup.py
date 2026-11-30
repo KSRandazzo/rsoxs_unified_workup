@@ -60,8 +60,12 @@ def fixture(pols=(0, 90), shared=False):
 class PostBeamCellTests(unittest.TestCase):
     def test_four_chunks_one_reload_per_module_before_calculation(self):
         book = json.loads(NOTEBOOK.read_text())
+        ids = [c['id'] for c in book['cells']]
         positions = [next(i for i, c in enumerate(book['cells']) if c['id'] == cell_id) for cell_id in IDS]
-        self.assertEqual(positions, list(range(positions[0], positions[0] + 4)))
+        self.assertEqual(positions[:3], list(range(positions[0], positions[0] + 3)))
+        self.assertEqual(positions[3], positions[2] + 3)
+        self.assertEqual(ids[positions[2]+1:positions[3]],
+                         ['normalized-intensity-chi-notes', 'normalized-intensity-chi-review'])
         for cell_id in IDS:
             tree = ast.parse(source(cell_id))
             names = []
