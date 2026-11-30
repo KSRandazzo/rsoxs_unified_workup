@@ -13,3 +13,14 @@ moving these CSVs does not change or invalidate any saved results.
 Legacy loading remains supported for an explicitly selected configuration
 folder containing all five old-format linked CSVs. This archive by itself
 does not contain such a complete configuration and is not a fallback.
+
+## Retired test scan set
+
+`ksr216_2026apr_longC_0_90_test` has been retired from the active configuration.
+Its unchanged TOML is in `processing/ksr216_2026apr_longC_0_90_test.toml`,
+and its original compact scan-set row is in this folder's `scan_sets.csv`.
+These archived files are reference records, not automatic workup inputs.
+
+The four-polarization `ksr216_2026apr_longC_01` scan set remains active.
+To restore the test scan set, restore its row to `config/scan_sets.csv` and
+copy its TOML back to `config/processing/`. Existing saved results are unchanged.

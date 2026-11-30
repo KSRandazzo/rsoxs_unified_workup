@@ -45,7 +45,7 @@ q_target = 0.02201
 q_window_halfwidth = 0.003
 chi_half_width_degrees = 45
 postmask_threshold = 1.0
-reflection_mode = "none"
+reflection_mode = "fourfold"
 apply_postmask = true
 
 [runtime]

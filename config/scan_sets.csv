@@ -11,7 +11,6 @@ DS_EB2C_2023jul_longC_01,DS_EB2C,long,C,No beam decay,312604,2023-2,4adc,within_
 DS_EB2C_2023jul_longO_01,DS_EB2C,long,O,No beam decay,312604,2023-2,4adc,within_run,67607,67607,,
 ksr216_2026apr_repeats_01,ksr216,repeats,C,No beam decay,319665,2026-1,4adc,separate_runs,110789,110790,110791,110792
 ksr216_2026apr_longC_01,ksr216,long,C,No beam decay,319665,2026-1,4adc,separate_runs,110713,110714,110715,110716
-ksr216_2026apr_longC_0_90_test,ksr216,long,C,No beam decay,319665,2026-1,4adc,separate_runs,110713,110714,,
 ksr224_2026apr_longC_01,ksr224,long,C,No beam decay,319665,2026-1,4adc,separate_runs,110657,110658,110659,110660
 ksr224_2026apr_repeats_01,ksr224,repeats,C,No beam decay,319665,2026-1,4adc,separate_runs,110849,110850,110851,110852
 ksr241_2026apr_longC_01,ksr241,long,C,No beam decay,319665,2026-1,4adc,separate_runs,110661,110662,110663,110664

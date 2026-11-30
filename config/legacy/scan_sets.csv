@@ -1,0 +1,2 @@
+scan_set_id,sample_id,scan_type,energy_region,beam_decay_status,proposal,cycle,adc_mode,polarization_layout,pol0_scan_id,pol90_scan_id,pol45_scan_id,pol135_scan_id
+ksr216_2026apr_longC_0_90_test,ksr216,long,C,No beam decay,319665,2026-1,4adc,separate_runs,110713,110714,,
