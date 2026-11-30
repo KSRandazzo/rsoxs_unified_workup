@@ -12,10 +12,12 @@ per scan set, matching `browse_results`; if long scans are also selected they
 are retained separately rather than competing with repeats.
 
 The catalog reports saved Mw, wash state, NP diameter and configured centers
-for each pair. It retrieves fitted medians only from explicit fit-review output
-in an archive whose notebook and manifest hashes match this export. Missing
-medians stay missing. Exports recording a configured-without-fit selection are
-marked as not fitted. No current TOML or CSV is consulted.
+for each pair. New schema-10 exports supply fitted medians directly in
+`manifest.json` and matching Zarr metadata, independently of notebook outputs.
+Older exports fall back to explicit fit-review output in an archive whose
+notebook and manifest hashes match the export. Missing medians stay missing.
+Configured-without-fit selections are marked as not fitted, never assigned a
+fictitious fitted median. No current TOML or CSV is consulted.
 
 Only `scan_products.clean` and `q_cap` at the requested energies are opened.
 The two acquisitions' minimum q cap is enforced per energy. Coordinates and

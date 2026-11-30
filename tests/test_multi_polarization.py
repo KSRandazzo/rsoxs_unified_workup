@@ -13,7 +13,7 @@ import xarray as xr
 
 from rsoxs_unified_workup import (
     config, loading, darks, anisotropy, integration, masks,
-    normalization, intensity, outputs, plotting,
+    normalization, intensity, outputs, plotting, beam_center,
 )
 
 
@@ -306,6 +306,11 @@ def product_fixture(pols=(0, 90), layout='within_run'):
             record['normalization'] = normalization.normalize_scan(record, c['processing'])
             record['flux_correction'] = normalization.flux_correct_scan(record, c['processing'])
             record['intensity'] = intensity.calculate_ring_mean_intensities(record, c['processing'])
+    # Supply real configured-without-fit approvals, not fictitious fitted passes.
+    beam_center.approve_configured_beam_centers(records, c['processing'], pairs, approve=True)
+    for record in records.values():
+        for section in ('integration', 'dark_integration', 'intensity'):
+            record[section]['beam_center_pass_id'] = record['beam_center_approval']['pass_id']
     sectors = anisotropy.calculate_sector_anisotropies(c, records)
     pointwise = anisotropy.build_pointwise_anisotropy_maps(c, records)
     return dict(
@@ -348,7 +353,7 @@ class DownstreamTests(unittest.TestCase):
             arguments = product_fixture(pols)
             with patch.object(outputs, 'get_approved_beam_center', side_effect=lambda record, _: record['_approved']):
                 datasets = outputs.build_pair_workup_datasets(**arguments)
-                self.assertEqual(len(datasets), 11 * (len(pols) // 2))
+                self.assertEqual(len(datasets), 13 * (len(pols) // 2))
                 for pair_id, pair in config.get_mask_pairs(arguments['configuration']).items():
                     for pol in pair:
                         path = f'pairs/{pair_id}/scans/42/polarizations/{pol}/data'
@@ -365,7 +370,7 @@ class DownstreamTests(unittest.TestCase):
                     self.assertEqual(set(summary['groups']), set(datasets))
                     with summary['manifest'].open() as stream:
                         manifest = json.load(stream)
-                    self.assertEqual(manifest['schema_version'], 8)
+                    self.assertEqual(manifest['schema_version'], 10)
                     self.assertEqual(manifest['review_status'], 'draft')
                     self.assertEqual(manifest['configuration']['scan_set']['polarization_layout'], 'within_run')
                     for group, dataset in datasets.items():

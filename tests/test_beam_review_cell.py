@@ -40,6 +40,8 @@ def fixture(pols=(0, 90), layout="within_run"):
     with redirect_stdout(io.StringIO()):
         args = product_fixture(pols, layout)
     cfg, scans = args["configuration"], args["scans"]
+    for record in scans.values():
+        record.pop("beam_center_approval", None)
     cfg["processing"]["beam_center_fit"] = {"fit_energy": 284.8, "fine_step": .1}
     namespace = {"SCAN_SET_ID": cfg["scan_set"]["scan_set_id"], "scan": scans,
                  "mask_pairs": {"old_pair": (123, 456)}}

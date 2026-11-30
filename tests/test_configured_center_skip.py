@@ -110,9 +110,9 @@ class NotebookSkipTests(unittest.TestCase):
 
     def test_commented_selection_is_inert_and_does_not_set_a_sticky_flag(self):
         cfg, scans, namespace = fixture()
-        before = {pol: deepcopy(record["beam_center_approval"]) for pol, record in scans.items()}
+        before = {pol: deepcopy(record.get("beam_center_approval")) for pol, record in scans.items()}
         exec(compile(source("306da1e3", comment=True), str(NOTEBOOK), "exec"), namespace)
-        self.assertEqual(before, {pol: record["beam_center_approval"] for pol, record in scans.items()})
+        self.assertEqual(before, {pol: record.get("beam_center_approval") for pol, record in scans.items()})
         self.assertFalse(beam_center.configured_centers_selected(scans, cfg["processing"], config.get_mask_pairs(cfg)))
         self.assertEqual(ast.parse(source("306da1e3", comment=True)).body, [])
 

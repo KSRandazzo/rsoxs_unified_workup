@@ -90,7 +90,7 @@ class RingWindowTests(unittest.TestCase):
             datasets=export_product(p)
             self.assertTrue(datasets)
             manifest=outputs.build_manifest(p['configuration'],datasets)
-            self.assertEqual(manifest['schema_version'],9)
+            self.assertEqual(manifest['schema_version'],10)
             for name,dataset in datasets.items():
                 self.assertNotIn('normalization_mode',dataset.dims)
                 if name.endswith('/scan_products'):

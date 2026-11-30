@@ -3,6 +3,7 @@ import json
 import platform
 import shutil
 import subprocess
+from copy import deepcopy
 from datetime import date, datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
@@ -20,6 +21,7 @@ from rsoxs_unified_workup.config import (
     scan_identity,
 )
 from rsoxs_unified_workup.beam_center import (
+    check_beam_center_consistency,
     get_approved_beam_center,
 )
 
@@ -114,15 +116,30 @@ def _stack_by_polarization(
 
 
 def build_detector_image_dataset(scan_record, key):
-    """Preserve one scan's loaded detector data or complete dark stack."""
-    if key not in ("data", "darks"):
-        raise ValueError("Detector export key must be 'data' or 'darks'")
+    """Preserve loaded images/darks or the actual final boolean detector mask."""
+    if key not in ("data", "darks", "final_mask"):
+        raise ValueError("Detector export key must be 'data', 'darks' or 'final_mask'")
 
     array = scan_record[key]
     if not isinstance(array, xr.DataArray):
         raise TypeError(
             f"Scan {scan_record['scan_id']}: {key} must be a DataArray"
         )
+
+    if key == "final_mask":
+        raw = scan_record["data"]
+        if array.dtype.kind != "b":
+            raise ValueError("final_mask must contain boolean values: True means excluded")
+        if set(array.dims) != set(raw.dims):
+            raise ValueError("final_mask must have the same native dimensions as detector data")
+        ordered = array.transpose(*raw.dims)
+        if ordered.shape != raw.shape:
+            raise ValueError("final_mask shape differs from its detector data")
+        if "energy" not in array.coords or array.energy.dims != raw.energy.dims:
+            raise ValueError("final_mask must preserve its detector data's energy coordinate")
+        for coordinate in (*raw.dims, "energy", "pix_y", "pix_x"):
+            if not np.array_equal(array[coordinate].values, raw[coordinate].values):
+                raise ValueError(f"final_mask has different {coordinate} coordinates")
 
     original_name = array.name
     array = array.copy(deep=False)
@@ -141,7 +158,8 @@ def build_detector_image_dataset(scan_record, key):
         "description": (
             "Loaded detector images before workup masking and integration"
             if key == "data"
-            else "All loaded detector dark frames"
+            else "All loaded detector dark frames" if key == "darks"
+            else "Actual final energy-dependent detector mask used for integration"
         ),
         "scan_id": int(scan_record["scan_id"]),
         "polarization_deg": float(scan_record["polarization_deg"]),
@@ -152,6 +170,18 @@ def build_detector_image_dataset(scan_record, key):
         "original_array_name": original_name,
         "original_multi_indexes": multi_indexes,
     })
+
+    if key == "final_mask":
+        dataset["final_mask"].attrs.update({
+            "mask_semantics": "True = excluded pixel; False = usable pixel",
+            "mask_components": "static (dark/beamstop/border), saturation, center",
+            "source_product": "scan_record.final_mask",
+        })
+        dataset.attrs.update({
+            "mask_id": scan_record["final_mask"].attrs["mask_id"],
+            "beam_center": deepcopy(scan_record["final_mask"].attrs["beam_center"]),
+            "beam_center_pass_id": scan_record["beam_center_approval"]["pass_id"],
+        })
 
     if key == "darks":
         dataset.attrs["integrated_dark_frame_index"] = (
@@ -165,6 +195,46 @@ def build_detector_image_dataset(scan_record, key):
             dataset.attrs["dark_frame_scope"] = "complete_source_run"
 
     return dataset
+
+
+def build_beam_center_review(pair_scans, processing, pair_id, used_center):
+    """Snapshot the current fitted median, never substitute the used TOML center."""
+    selections = {
+        record["beam_center_approval"].get("selection_method", "fitted_review")
+        for record in pair_scans.values()
+    }
+    if len(selections) != 1 or not selections <= {"fitted_review", "configured_no_fit"}:
+        raise ValueError(f"{pair_id}: inconsistent or unknown beam-center selection methods")
+    pass_ids = {record["beam_center_approval"]["pass_id"] for record in pair_scans.values()}
+    if len(pass_ids) != 1:
+        raise ValueError(f"{pair_id}: centers were not selected in the same pass")
+    method = selections.pop()
+    snapshot = {
+        "selection_method": method,
+        "used_center": deepcopy(used_center),
+        "fitted_median": None,
+        "fit_pass_id": None,
+        "selection_pass_id": next(iter(pass_ids)),
+        "units": "pixel",
+    }
+    if method == "configured_no_fit":
+        # Even if an old fit remains in the kernel, this selection did not use it.
+        return snapshot
+    pair_processing = deepcopy(processing)
+    pair_processing["beam_centers"] = {pair_id: processing["beam_centers"][pair_id]}
+    review = check_beam_center_consistency(
+        pair_scans, pair_processing, {pair_id: tuple(pair_scans)},
+    )[pair_id]
+    if (review["center"] != used_center or not review["within_tolerance"]
+            or review["pass_id"] != snapshot["selection_pass_id"]):
+        raise ValueError(f"{pair_id}: fitted median is not current for the approved center")
+    snapshot.update({
+        "fitted_median": deepcopy(review["median"]),
+        "fit_pass_id": review["pass_id"],
+        "difference_from_used_center": deepcopy(review["difference"]),
+        "fine_step_tolerance_pixels": review["tolerance"],
+    })
+    return snapshot
 
 
 @single_window_api()
@@ -1098,6 +1168,10 @@ def build_pair_workup_datasets(
                 "use different centers"
             )
 
+        beam_center_review = build_beam_center_review(
+            pair_scans, processing, pair_id, centers[0],
+        )
+
         pair_sectors = {
             mode: {
                 sector_id: sector
@@ -1134,6 +1208,7 @@ def build_pair_workup_datasets(
         )
 
         products = build_scan_products_dataset(pair_scans)
+        products.attrs["beam_center_review"] = beam_center_review
         polarizations = products["polarization"].values
 
         products = products.assign_coords(
@@ -1255,7 +1330,7 @@ def build_pair_workup_datasets(
         # detector coordinates, timestamps, or dark-frame counts.
         for record in pair_scans.values():
             scan_id = int(record["scan_id"])
-            for key in ("data", "darks"):
+            for key in ("data", "darks", "final_mask"):
                 base = f"pairs/{pair_id}/scans/{scan_id}"
                 if layout == "within_run":
                     # Run ID alone is not a unique member of a mixed run.
@@ -1339,7 +1414,7 @@ def build_manifest(configuration, datasets):
     git_status = _git_value("status", "--porcelain")
 
     return {
-        "schema_version": (9 if "chi_start_degrees" in configuration.get("processing", {}).get("normalization", {}) else 8),
+        "schema_version": 10,
         # A successful save is not scientific approval. Reviews are recorded
         # separately, without rewriting this provenance snapshot.
         "review_status": "draft",
@@ -1363,6 +1438,11 @@ def build_manifest(configuration, datasets):
             for group_name, dataset in datasets.items()
         },
         "configuration": _json_ready(configuration),
+        "beam_center_reviews": {
+            dataset.attrs["polarization_pair_id"]: _json_ready(dataset.attrs["beam_center_review"])
+            for name, dataset in datasets.items()
+            if name.endswith("/scan_products") and "beam_center_review" in dataset.attrs
+        },
     }
 
 
@@ -1397,6 +1477,9 @@ def _zarr_encoding(dataset):
                 for dimension in variable.dims
             )
         }
+        if name == "final_mask":
+            # False is valid data, not a missing-value sentinel. Keep bool on read.
+            encoding[name]["_FillValue"] = None
 
     return encoding
 
