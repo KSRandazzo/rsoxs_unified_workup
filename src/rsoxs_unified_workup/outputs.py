@@ -902,8 +902,14 @@ def build_pair_workup_datasets(
     global_intensity_ratio_results,
     angular_anisotropy_map_results=None,
     delongchamp_results=None,
+    classic_results=None,
 ):
     """Build separate export datasets for each pair's native q grid."""
+    if classic_results is not None:
+        from rsoxs_unified_workup.classic_anisotropy import validate_classic_results
+        if delongchamp_results is None:
+            raise ValueError("Method 3 export requires its recorded Method 2 selections")
+        validate_classic_results(classic_results, configuration, scans, delongchamp_results)
     mask_pairs = get_mask_pairs(configuration)
     configured = configured_scan_records(configuration)
     layout = get_polarization_layout(configuration["scan_set"])
@@ -1198,6 +1204,10 @@ def build_pair_workup_datasets(
                 delongchamp_results[pair_id], configuration, scans, pair_id,
             )
 
+        if classic_results is not None:
+            for sector_id, result in classic_results[pair_id].items():
+                pair_datasets[f"classic_sector_anisotropy_{sector_id}"] = result.copy(deep=False)
+
         if angular_anisotropy_map_results is not None:
             pair_q_cap = xr.concat(
                 [record["integration"]["q_cap"] for record in pair_scans.values()],
@@ -1417,6 +1427,7 @@ def save_workup_results(
     overwrite=False,
     angular_anisotropy_map_results=None,
     delongchamp_results=None,
+    classic_results=None,
 ):
     """Save one complete workup as Zarr plus JSON metadata."""
     if aggregate_anisotropy_results is not None:
@@ -1435,6 +1446,7 @@ def save_workup_results(
         global_intensity_ratio_results=global_intensity_ratio_results,
         angular_anisotropy_map_results=angular_anisotropy_map_results,
         delongchamp_results=delongchamp_results,
+        classic_results=classic_results,
     )
 
     scan_set_id = str(

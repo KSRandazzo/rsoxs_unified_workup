@@ -1631,15 +1631,15 @@ def plot_aggregate_anisotropy_comparison(
     method_specs = [
         (
             "method_1_global_intensity_ratio",
-            "Method 1: global intensity ratio",
+            "Method 1c: global intensity ratio",
         ),
         (
             "method_2_pointwise_anisotropy",
-            "Method 2: pointwise anisotropy",
+            "Method 1a: pointwise anisotropy",
         ),
         (
             "method_3_sector_anisotropy_mean",
-            "Method 3: sector anisotropy mean",
+            "Method 1b: sector anisotropy mean",
         ),
     ]
     first_scan = next(iter(scans.values()))
@@ -1653,17 +1653,17 @@ def plot_aggregate_anisotropy_comparison(
             (
                 methods[method_specs[0][0]]
                 - methods[method_specs[1][0]],
-                "Method 1 − Method 2",
+                "Method 1c − Method 1a",
             ),
             (
                 methods[method_specs[1][0]]
                 - methods[method_specs[2][0]],
-                "Method 2 − Method 3",
+                "Method 1a − Method 1b",
             ),
             (
                 methods[method_specs[0][0]]
                 - methods[method_specs[2][0]],
-                "Method 1 − Method 3",
+                "Method 1c − Method 1b",
             ),
         ]
 
@@ -2005,7 +2005,7 @@ def plot_chi_averaged_pointwise_review(
                     axis.set_xlabel("q (Å⁻¹)")
 
                 fig.suptitle(
-                    f"Method 1: Mean pointwise anisotropy\n"
+                    f"Method 1a: Mean pointwise anisotropy\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
                 show_named_figure(fig, "chi-averaged-pointwise-anisotropy-maps")
@@ -2121,7 +2121,7 @@ def plot_sector_averaged_anisotropy_review(
                         axis.set_xlabel("q (Å⁻¹)")
 
                 fig.suptitle(
-                    f"Method 2: Mean sector anisotropy\n"
+                    f"Method 1b: Mean sector anisotropy\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
                 show_named_figure(fig, "sector-averaged-anisotropy-maps")
@@ -2248,7 +2248,7 @@ def plot_global_intensity_ratio_review(
                         axis.set_xlabel("q (Å⁻¹)")
 
                 fig.suptitle(
-                    f"Method 3: Global intensity-ratio anisotropy\n"
+                    f"Method 1c: Global intensity-ratio anisotropy\n"
                     f"{pair_id}; {mode.replace('_', ' ')}",
                 )
                 show_named_figure(fig, "global-intensity-ratio-anisotropy-maps")
@@ -2266,9 +2266,9 @@ def plot_anisotropy_method_comparison(
 ):
     """Compare measured methods; DeLongchamp is never ring normalized again."""
     methods = [
-        ("1: Mean pointwise A", pointwise_averaged_results),
-        ("2: Mean sector A", sector_averaged_results),
-        ("3: Global intensity ratio", global_results),
+        ("1a: Mean pointwise A", pointwise_averaged_results),
+        ("1b: Mean sector A", sector_averaged_results),
+        ("1c: Global intensity ratio", global_results),
     ]
     if delongchamp_results is not None:
         for pair_id, result in delongchamp_results.items():
@@ -2279,7 +2279,7 @@ def plot_anisotropy_method_comparison(
                 raise ValueError(f"{pair_id}: use measured DeLongchamp A from clean intensities")
         # This adapter only selects the same result for each comparison mode;
         # it does not apply full/half-ring normalization to the cross ratio.
-        methods.append(("4: DeLongchamp cross ratio (no ring normalization)",
+        methods.append(("2: DeLongchamp cross ratio (no ring normalization)",
                         {mode: delongchamp_results for mode in global_results}))
 
     for mode, pair_results in global_results.items():

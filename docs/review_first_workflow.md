@@ -1,7 +1,8 @@
 # Review-first workup
 
-Order: geometry/masks -> all-energy processing -> the existing three anisotropy
-estimators -> DeLongchamp cross ratio -> four-method consistency comparison ->
+Order: geometry/masks -> all-energy processing -> Methods 1a/1b/1c -> Method 1
+consistency -> DeLongchamp (Method 2) -> classic sector difference (3a/3b) ->
+Method 3 sector consistency -> cross-method comparison (1a/2/3a) ->
 robustness/energy selection -> optional angular fitting ->
 verified draft export. Energy diagnostics never depend on periodic fits.
 
@@ -85,9 +86,10 @@ result and anisotropy-review confirmation, not any saved export.
 
 ## Robustness and fitting
 
-The **Method 4: DeLongchamp single-wedge cross ratio** section sits before
-the consistency-check cell, which now compares all four measured methods
-and immediately precedes the q-window energy summaries. DeLongchamp is
+The **Method 2: DeLongchamp single-wedge cross ratio** section follows the
+Method 1 consistency check. Method 3 then compares the two wedges independently
+using normalized differences. The final 1a/2/3a comparison immediately precedes
+the q-window energy summaries. DeLongchamp is
 included unchanged in the configured-window selected-energy A(q) comparison and
 one map overview: ring normalization applies only to
 the other three methods. It averages H/V intensities on common
@@ -145,6 +147,11 @@ the processing TOML or fitted data. Display changes do not require refitting map
 Existing Zarr groups are unchanged. A calculated DeLongchamp result adds
 `pairs/<pair_id>/delongchamp_anisotropy`, on each pair's native energy/q grid.
 Skipping that new calculation omits this group without blocking draft export.
+Method 3 adds `pairs/<pair_id>/classic_sector_anisotropy_3a` and `..._3b`.
+These use the normalized inputs and actual wedges recorded by Method 2;
+source/selection/value checks reject stale results before export. See
+[Classic sector anisotropy](classic_sector_anisotropy.md) for the formula,
+polarization assignments, separate-sector figures and consistency sequence.
 The two energy summaries and selected
 waveform comparisons remain notebook review results, not new Zarr groups;
 their measured source is already exported and the figure archive retains

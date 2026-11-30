@@ -290,7 +290,7 @@ class ExportAndReviewTests(unittest.TestCase):
         ids = [c["id"] for c in book["cells"]]
         comparison = ids.index("4741c599")
         self.assertEqual(ids[comparison - 3:comparison + 2],
-                         ["delongchamp-method-notes", "delongchamp-method-review",
+                         ["classic-sector-consistency-notes", "classic-sector-consistency-review",
                           "c8b07b87", "4741c599", "q-window-energy-summary-notes"])
         export_count = 0
         for cell in book["cells"]:

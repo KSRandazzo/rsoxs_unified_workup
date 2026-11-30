@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-from rsoxs_unified_workup import anisotropy, config, intensity, plotting, workflow, normalization
+from rsoxs_unified_workup import anisotropy, config, intensity, plotting, workflow, normalization, delongchamp, classic_anisotropy
 from test_multi_polarization import product_fixture
 
 NOTEBOOK = Path(__file__).resolve().parents[1] / 'notebooks/workup.ipynb'
@@ -53,6 +53,11 @@ def namespace(arguments):
 
 
 def execute(cell_id, ns, vmax=None):
+    if cell_id == '4741c599':
+        ns.setdefault('delongchamp_results', delongchamp.calculate_delongchamp_anisotropy(ns['configuration'], ns['scan']))
+        if 'classic_results' not in ns:
+            ns['classic_results'] = classic_anisotropy.calculate_classic_anisotropy(ns['configuration'], ns['scan'], ns['delongchamp_results'])
+        ns.setdefault('method3_energy_range', (282, 292))
     tree = ast.parse(source(cell_id))
     if vmax is not None:
         for node in tree.body:

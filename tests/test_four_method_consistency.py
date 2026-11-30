@@ -7,7 +7,7 @@ from unittest.mock import patch
 import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
-from rsoxs_unified_workup import delongchamp, plotting
+from rsoxs_unified_workup import delongchamp, plotting, classic_anisotropy
 from test_multi_polarization import product_fixture
 from test_anisotropy_display_controls import namespace, execute
 
@@ -44,16 +44,21 @@ class FourMethodTests(unittest.TestCase):
         ns = namespace(args)
         result = delongchamp.calculate_delongchamp_anisotropy(ns['configuration'], ns['scan'])
         ns['delongchamp_results'] = result
-        with patch.object(ns['workup_config'], 'load_scan_set', return_value=ns['configuration']), patch.object(plotting, 'plot_anisotropy_method_comparison') as curves, patch.object(plotting, 'plot_anisotropy_robustness_overview') as maps:
+        ns['classic_anisotropy'] = classic_anisotropy
+        ns['classic_results'] = {pair: {'3a': data} for pair, data in result.items()}
+        ns['method3_energy_range'] = (282, 292)
+        with patch.object(ns['workup_config'], 'load_scan_set', return_value=ns['configuration']), patch.object(classic_anisotropy, 'plot_consistency') as maps:
             execute('4741c599', ns)
-        self.assertIs(curves.call_args.kwargs['delongchamp_results'], result)
         self.assertEqual(maps.call_count, 1)
-        for call in maps.call_args_list:
-            self.assertIs(call.kwargs['delongchamp_results'], result)
+        methods = maps.call_args.args[0]
+        self.assertIs(methods[0][1], ns['chi_averaged_pointwise_results'])
+        self.assertIs(methods[1][1], result)
+        self.assertEqual([label.split(':')[0] for label, _ in methods], ['1a', '2', '3a'])
         book = json.loads((Path(__file__).resolve().parents[1] / 'notebooks/workup.ipynb').read_text())
         ids = [c['id'] for c in book['cells']]
         i = ids.index('4741c599')
-        self.assertEqual(ids[i-2:i+3], ['delongchamp-method-review', 'c8b07b87', '4741c599', 'q-window-energy-summary-notes', 'aa9e0194'])
+        self.assertEqual(ids[i-2:i+3], ['classic-sector-consistency-review', 'c8b07b87', '4741c599', 'q-window-energy-summary-notes', 'aa9e0194'])
+        self.assertLess(ids.index('method-1-consistency-review'), ids.index('delongchamp-method-review'))
 
     def test_curves_exact_existing_cross_ratio(self):
         args = product_fixture((0, 90))
