@@ -5,10 +5,9 @@
 [darks]
 upper_percentile = 99.98
 
-# This optional section is not configured; examples remain disabled.
-# [plotting]
+[plotting]
 # Review energies appropriate to this scan's measured energy range.
-# energies_ev = [284.8]
+energies_ev = [284.8, 286]
 
 [beamstop]
 center_x = 743
@@ -28,11 +27,11 @@ saturation_search_width = 90
 outer_usable_radius = 459
 
 [beam_centers.ksr241_2026apr_repeats_01_pair_0_90]
-center_x = 473.05
-center_y = 514.7
+center_x = 473
+center_y = 514.85
 
 [beam_centers.ksr241_2026apr_repeats_01_pair_45_135]
-center_x = 473.05
+center_x = 472.95
 center_y = 514.7
 
 [beam_center_fit]
@@ -64,15 +63,14 @@ enabled = true
 
 # Optional angular-fit/model-comparison settings.
 # Commented entries are not configured; enable only after review.
-# This optional section is not configured; examples remain disabled.
-# [angular_anisotropy_fit]
-# energy_ev = 284.8
-# q_value = 0.02201
-# q_bins = 7
-# period_degrees = 90
-# harmonics = 1
-# comparison_max_cycles = 8
-# comparison_max_harmonics = 2
+[angular_anisotropy_fit]
+energy_ev = 284.8
+q_value = 0.04
+q_bins = 7
+period_degrees = 90
+harmonics = 1
+comparison_max_cycles = 8
+comparison_max_harmonics = 2
 
 # Standard sector halfwidth for pointwise and sector anisotropy.
 # This is independent of beam-center-fit and normalization halfwidths.
