@@ -23,6 +23,7 @@ CATALOG_COLUMNS = (
     "scan_set_id", "scan_type", "energy_region", "scan_type_recorded",
     "beam_center_reflection_mode",
     "review_status", "reviewed_at_utc", "reviewer", "review_note",
+    "workup_status", "scan_warnings", "has_warnings",
     "saved_at_utc", "run_id", "is_latest", "scan_ids", "polarizations",
     "scan_count", "pair_count", "group_count", "has_angular_fit",
     "schema_version", "git_commit", "git_working_tree_clean",
@@ -143,6 +144,49 @@ def _manifest_paths(root, issues):
             yield Path(current) / "manifest.json"
 
 
+def _workup_annotations(manifest):
+    """Read the exported annotation snapshot, never today's TOML or review status."""
+    metadata = manifest.get("workup_metadata")
+    if metadata is None:
+        return {"workup_status": "not_recorded", "scan_warnings": "not recorded", "has_warnings": None}
+    try:
+        if not isinstance(metadata, dict):
+            raise ValueError("Invalid workup metadata")
+        status = metadata["workup_status"]
+        if status not in {"draft", "final"}:
+            raise ValueError("Invalid workup status")
+        for key in ("status_recorded", "warnings_recorded", "has_warnings"):
+            if not isinstance(metadata[key], bool):
+                raise ValueError("Invalid annotation flags")
+        scans = metadata["scans"]
+        configured = manifest.get("configuration", {}).get("scans", [])
+        if not isinstance(scans, list) or len(scans) != len(configured):
+            raise ValueError("Invalid warning identities")
+        identities = [(record["scan_id"], record["polarization_deg"]) for record in scans]
+        if len(set(identities)) != len(identities) or set(identities) != {
+            (record["scan_id"], record["polarization_deg"]) for record in configured
+        }:
+            raise ValueError("Warning identities do not match this export")
+        warnings = []
+        for record in scans:
+            text = record["warnings"]
+            if not isinstance(text, str) or not text.strip() or not isinstance(record["has_warning"], bool):
+                raise ValueError("Invalid warning text")
+            if record["has_warning"] != (text != "none"):
+                raise ValueError("Warning text and presence flag disagree")
+            if record["has_warning"]:
+                warnings.append(f"Scan {record['scan_id']}; pol={record['polarization_deg']:g}°: {text}")
+        if metadata["has_warnings"] != bool(warnings):
+            raise ValueError("Warning summary disagrees")
+        return {"workup_status": status if metadata["status_recorded"] else "not_recorded",
+                "scan_warnings": "; ".join(warnings) if warnings else
+                    "none" if metadata["warnings_recorded"] else "not recorded",
+                "has_warnings": bool(warnings) if metadata["warnings_recorded"] or warnings else None}
+    except (KeyError, TypeError, ValueError):
+        return {"workup_status": "unknown", "scan_warnings": "annotation metadata needs inspection",
+                "has_warnings": None}
+
+
 def _catalog_row(manifest_path):
     with manifest_path.open(encoding="utf-8") as file:
         manifest = json.load(file)
@@ -239,6 +283,7 @@ def _catalog_row(manifest_path):
         "scan_type_recorded": recorded_type or None,
         "beam_center_reflection_mode": reflection_mode,
         **_export_review_metadata(manifest_path, manifest),
+        **_workup_annotations(manifest),
         "saved_at_utc": saved_at,
         "run_id": manifest_path.parent.parent.name,
         "is_latest": False,
@@ -313,17 +358,19 @@ def select_results(
     scan_type=None, energy_region=None, polymer=None, wash_state=None, search=None,
     reflection_mode=None,
     review_status=None,
+    workup_status=None,
 ):
     """Filter a catalog without modifying it or deleting saved versions.
 
     Named metadata filters are case-insensitive exact matches. Each accepts
     a single value or a list/tuple/set of values. Search is a literal,
     case-insensitive substring over the description and sample/scan-set IDs.
-    Review status is selected BEFORE latest: an approved export is not
+    Review and bookkeeping statuses are selected BEFORE latest: an approved export is not
     hidden by a newer draft. Latest is then determined within that status
     selection BEFORE the other filters (including reflection mode).
     reflection_mode=None includes all settings; the string "none" selects
     no reflection and "not_recorded" selects missing/unreadable metadata.
+    workup_status="final" selects user-labeled final saves, not approved data.
     """
     if not isinstance(catalog, pd.DataFrame):
         raise TypeError("catalog must be a pandas DataFrame")
@@ -333,12 +380,14 @@ def select_results(
     if not required.issubset(catalog.columns):
         raise ValueError("Use the DataFrame returned by build_results_catalog")
     selected = catalog.copy()
-    if review_status is not None:
-        values = review_status if isinstance(review_status, (list, tuple, set)) else [review_status]
+    for name, criterion in (("review_status", review_status), ("workup_status", workup_status)):
+        if criterion is None:
+            continue
+        values = criterion if isinstance(criterion, (list, tuple, set)) else [criterion]
         if any(isinstance(value, (dict, list, tuple, set)) for value in values):
-            raise ValueError("review_status: use one value or a flat list of values")
+            raise ValueError(f"{name}: use one value or a flat list of values")
         accepted = {_text(value).casefold() for value in values}
-        selected = selected.loc[selected["review_status"].isin(accepted)]
+        selected = selected.loc[selected[name].isin(accepted)]
     if latest_only:
         selected = selected.sort_values(
             ["saved_at_utc", "manifest_path"], ascending=[False, True], kind="stable",

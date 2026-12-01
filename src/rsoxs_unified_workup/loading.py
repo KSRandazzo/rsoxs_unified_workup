@@ -9,6 +9,8 @@ from rsoxs_unified_workup.config import (
     get_mask_pairs,
     get_polarization_layout,
     scan_identity,
+    get_workup_metadata,
+    apply_workup_metadata,
 )
 
 
@@ -172,6 +174,7 @@ def load_scans(loader, scan_set_data, capture_dark_audit=False):
     scan_set = scan_set_data["scan_set"]
     layout = get_polarization_layout(scan_set)
     records = configured_scan_records(scan_set_data)
+    get_workup_metadata(scan_set_data)  # Validate notes before any download.
     get_mask_pairs(scan_set_data)  # Reject ambiguous pairs before downloading.
     base_description = build_base_description(sample)
     loaded_scans = {}
@@ -208,6 +211,7 @@ def load_scans(loader, scan_set_data, capture_dark_audit=False):
                 table.attrs["polarization_selection"] = deepcopy(provenance)
                 loaded_scans[polarization].update(data_before_dark=before, dark_subtraction=table,
                                                 darks=audit["darks"].copy(deep=False))
+    apply_workup_metadata(scan_set_data, loaded_scans)
     return loaded_scans
 
 

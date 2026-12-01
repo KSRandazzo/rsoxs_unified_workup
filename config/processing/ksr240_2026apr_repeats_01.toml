@@ -2,6 +2,17 @@
 # Review beamstop/static masks and the beam center before integration.
 # New exports are drafts; approval is a separate review step.
 
+[workup]
+# User bookkeeping only; this does not approve an export.
+status = "draft"  # "draft" while tweaking; "final" when this workup is complete.
+
+[workup.warnings]
+# Notes attach to the actual scan at this polarization. Empty = no warning.
+pol0 = ""
+pol90 = ""
+pol45 = ""
+pol135 = ""
+
 [darks]
 upper_percentile = 99.98
 
@@ -35,9 +46,9 @@ center_x = 472.85
 center_y = 514.8
 
 [beam_center_fit]
-coarse_search_radius = 3
+coarse_search_radius = 4
 coarse_step = 1
-fine_search_radius = 0.6
+fine_search_radius = 0.8
 fine_step = 0.1
 # Inspect the fringe at fit_energy before relying on the center fit.
 fit_energy = 284.8
@@ -45,7 +56,7 @@ q_target = 0.02401
 q_window_halfwidth = 0.003
 chi_half_width_degrees = 45
 postmask_threshold = 1.0
-reflection_mode = "fourfold"
+reflection_mode = "none"
 apply_postmask = true
 
 [runtime]

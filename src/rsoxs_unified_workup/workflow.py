@@ -24,7 +24,7 @@ def _canonical(value):
 def numerical_configuration(configuration):
     """Capture conservative numerical settings while excluding review-only knobs."""
     settings = deepcopy(configuration["processing"])
-    for key in ("plotting", "runtime", "angular_anisotropy_fit"):
+    for key in ("plotting", "runtime", "angular_anisotropy_fit", "workup"):
         settings.pop(key, None)
     return _canonical({
         "processing": settings,

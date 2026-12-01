@@ -32,6 +32,74 @@ STANDARD_SECTORS = {
 }
 
 
+def _workup_settings(processing):
+    """Validate annotation-only TOML fields; never infer scientific approval."""
+    settings = processing.get("workup", {})
+    if not isinstance(settings, dict) or set(settings) - {"status", "warnings"}:
+        raise ValueError("[workup] accepts only status and a [workup.warnings] table")
+    status = settings.get("status", "draft")
+    if not isinstance(status, str) or status.strip().casefold() not in {"draft", "final"}:
+        raise ValueError('[workup] status must be "draft" or "final" (bookkeeping, not approval)')
+    warnings = settings.get("warnings", {})
+    allowed = {f"pol{pol}" for pol in POLARIZATION_SCAN_COLUMNS}
+    if not isinstance(warnings, dict) or set(warnings) - allowed:
+        raise ValueError("[workup.warnings] uses pol0, pol90, pol45, and pol135 keys")
+    if any(not isinstance(value, str) for value in warnings.values()):
+        raise ValueError("Every polarization warning must be a text string; use an empty string for none")
+    warnings = {
+        key: ("none" if value.strip().casefold() in {"", "none", "n/a", "na"} else value.strip())
+        for key, value in warnings.items()
+    }
+    return status.strip().casefold(), warnings, "status" in settings
+
+
+def get_workup_metadata(configuration):
+    """Resolve polarization notes to logical scans, including shared-run layouts.
+
+    These annotations are independent of numerical processing and export
+    review_status. Missing settings remain a draft, never an implicit final.
+    """
+    processing = configuration.get("processing", {})
+    status, warnings, recorded = _workup_settings(processing)
+    records = configured_scan_records(configuration)
+    present = {f"pol{pol:g}" for _, pol in records}
+    unused = {key for key, value in warnings.items() if value != "none" and key not in present}
+    if unused:
+        raise ValueError(f"Warnings refer to absent polarizations: {sorted(unused)}")
+    scans = []
+    for scan_id, pol in records:
+        text = warnings.get(f"pol{pol:g}", "none")
+        scans.append({"scan_id": scan_id, "polarization_deg": pol,
+                      "warnings": text, "has_warning": text != "none"})
+    return {"workup_status": status, "status_recorded": recorded,
+            "warnings_recorded": "warnings" in processing.get("workup", {}),
+            "has_warnings": any(record["has_warning"] for record in scans), "scans": scans}
+
+
+def apply_workup_metadata(configuration, scans):
+    """Refresh only scan annotations; validate all identities before changing any."""
+    metadata = get_workup_metadata(configuration)
+    expected = {(record["scan_id"], record["polarization_deg"]): record for record in metadata["scans"]}
+    actual = [scan_identity(record) for record in scans.values()]
+    if len(set(actual)) != len(actual) or set(actual) != set(expected):
+        raise ValueError("Loaded scans do not match the warning configuration's run/polarization identities")
+    for record in scans.values():
+        annotation = expected[scan_identity(record)]
+        record.update(warnings=annotation["warnings"], has_warning=annotation["has_warning"],
+                      workup_status=metadata["workup_status"],
+                      workup_status_recorded=metadata["status_recorded"])
+    return metadata
+
+
+def print_workup_metadata(configuration):
+    """Show bookkeeping status and scan-specific warnings without opening arrays."""
+    metadata = get_workup_metadata(configuration)
+    print("Workup bookkeeping status:", metadata["workup_status"], "(not scientific approval)")
+    for record in metadata["scans"]:
+        print(f"Scan {record['scan_id']}; pol={record['polarization_deg']:g}°: warnings: {record['warnings']}")
+    return metadata
+
+
 def get_review_energies(processing, *, include_beam_center=True):
     """Read the shared TOML energy list without changing any settings.
 
@@ -396,6 +464,7 @@ def read_processing_config(scan_set_id, config_dir=None):
 
     with path.open("rb") as file:
         processing = tomllib.load(file)
+    _workup_settings(processing)
     from rsoxs_unified_workup.ring_window import configured, validate_window
     if configured(processing):
         validate_window(processing)
@@ -533,10 +602,12 @@ def load_scan_set(scan_set_id, config_dir=None):
 
     if uses_compact_scan_sets(tables["scan_sets"].columns):
         processing = read_processing_config(scan_set_id, config_dir)
-        return {
+        configuration = {
             "sample": sample, "scan_set": scan_set, "processing": processing,
             **generate_scan_set_records(scan_set, processing),
         }
+        get_workup_metadata(configuration)
+        return configuration
 
     scans = tables["scans"].loc[
         tables["scans"]["scan_set_id"] == scan_set_id
@@ -554,7 +625,7 @@ def load_scan_set(scan_set_id, config_dir=None):
     if scans.empty:
         raise ValueError(f"No scans found for scan set {scan_set_id!r}")
 
-    return {
+    configuration = {
         "sample": sample,
         "scan_set": scan_set,
         "scans": scans.to_dict(orient="records"),
@@ -567,6 +638,8 @@ def load_scan_set(scan_set_id, config_dir=None):
             orient="records"
         ),
     }
+    get_workup_metadata(configuration)
+    return configuration
 
 
 def get_mask_pairs(configuration):

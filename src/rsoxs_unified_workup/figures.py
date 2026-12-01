@@ -43,6 +43,10 @@ def show_named_figure(figure, name, *, context=None):
         "context": _figure_context(figure) if context is None else context.strip(),
     }
     figure.set_label(info["name"])
+    # Opt-in snapshots happen before display closes the figure. The separate
+    # module keeps its session across reloads of this helper and plotting.py.
+    from rsoxs_unified_workup.figure_data import capture_named_figure
+    capture_named_figure(figure, info)
     # Agg/GUI/script callers retain their existing plt.show behavior.
     import matplotlib
     import matplotlib.pyplot as plt

@@ -23,3 +23,6 @@ dependencies = [
 ]
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+rsoxs_unified_workup = ["figure_data_viewer.html"]

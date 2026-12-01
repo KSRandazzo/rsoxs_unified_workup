@@ -19,6 +19,7 @@ from rsoxs_unified_workup.config import (
     configured_scan_records,
     get_polarization_layout,
     scan_identity,
+    get_workup_metadata,
 )
 from rsoxs_unified_workup.beam_center import (
     check_beam_center_consistency,
@@ -168,6 +169,10 @@ def build_detector_image_dataset(scan_record, key):
             scan_record["final_mask"].attrs["mask_pair_id"]
         ),
         "source_scan_key": key,
+        "warnings": scan_record.get("warnings", "none"),
+        "has_warning": scan_record.get("has_warning", False),
+        "workup_status": scan_record.get("workup_status", "draft"),
+        "workup_status_recorded": scan_record.get("workup_status_recorded", False),
         "original_array_name": original_name,
         "original_multi_indexes": multi_indexes,
     })
@@ -1011,6 +1016,8 @@ def build_pair_workup_datasets(
     configured = configured_scan_records(configuration)
     layout = get_polarization_layout(configuration["scan_set"])
     processing = configuration["processing"]
+    workup_metadata = get_workup_metadata(configuration)
+    annotations = {(item["scan_id"], item["polarization_deg"]): item for item in workup_metadata["scans"]}
 
     if set(scans) != {
         polarization
@@ -1337,6 +1344,9 @@ def build_pair_workup_datasets(
                 "polarizations": list(pair),
                 "beam_center": dict(centers[0]),
                 "q_grid_scope": "polarization_pair",
+                "workup_status": workup_metadata["workup_status"],
+                "workup_status_recorded": workup_metadata["status_recorded"],
+                "scan_warnings": [annotations[scan_identity(record)] for record in pair_scans.values()],
             })
 
             selection_methods = {
@@ -1372,6 +1382,12 @@ def build_pair_workup_datasets(
                     raise ValueError(f"Duplicate detector export group: {group_name}")
                 datasets[group_name] = (build_dark_subtraction_dataset(record) if key == "dark_subtraction"
                                         else build_detector_image_dataset(record, key))
+                annotation = annotations[scan_identity(record)]
+                datasets[group_name].attrs.update(
+                    warnings=annotation["warnings"], has_warning=annotation["has_warning"],
+                    workup_status=workup_metadata["workup_status"],
+                    workup_status_recorded=workup_metadata["status_recorded"],
+                )
 
     return datasets
 
@@ -1444,10 +1460,13 @@ def build_manifest(configuration, datasets):
     git_status = _git_value("status", "--porcelain")
 
     return {
-        "schema_version": 11 if any(name.endswith("/dark_subtraction") for name in datasets) else 10,
+        "schema_version": (12 if "workup" in configuration.get("processing", {}) else
+                           11 if any(name.endswith("/dark_subtraction") for name in datasets) else 10),
         # A successful save is not scientific approval. Reviews are recorded
         # separately, without rewriting this provenance snapshot.
         "review_status": "draft",
+        **({"workup_metadata": get_workup_metadata(configuration)} if
+           "scans" in configuration or "workup" in configuration.get("processing", {}) else {}),
         "generated_at_utc": datetime.now(
             timezone.utc
         ).isoformat(),
