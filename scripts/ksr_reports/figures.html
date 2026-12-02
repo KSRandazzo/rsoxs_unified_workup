@@ -18,7 +18,22 @@ const add=(select,value,label)=>{const option=document.createElement('option');o
 for(const key of keys)add($('figure'),key,labelOf(key));for(const sample of samples)add($('sample'),sample,sample);
 $('stamp').textContent='Snapshot '+DATA.generatedAt+' · '+DATA.latestRule+' · Includes drafts · No automatic refresh';
 for(const text of DATA.warnings){const p=document.createElement('p');p.textContent=text;$('warnings').append(p);}
-function render(){const byFigure=$('mode').value==='figure',type=$('scan').value,search=$('search').value.trim().toLowerCase();$('figureLabel').hidden=!byFigure;$('sampleLabel').hidden=byFigure;const items=DATA.figures.filter(f=>(byFigure?f.key===$('figure').value:f.sample===$('sample').value)&&(type==='all'||f.scanSet.includes('_'+type+'_'))&&(!search||(f.name+' '+f.context).toLowerCase().includes(search)));$('gallery').replaceChildren();for(const f of items){const card=document.createElement('article'),title=document.createElement('h2'),img=document.createElement('img'),details=document.createElement('details'),summary=document.createElement('summary'),p=document.createElement('p'),a=document.createElement('a');title.textContent=byFigure?f.scanSet:labelOf(f.key);img.src=f.image;img.loading='lazy';img.decoding='async';img.alt=f.name+' — '+f.scanSet;summary.textContent='Figure details and original PNG';p.textContent=f.context;a.textContent='Open original full-resolution PNG ('+f.originalWidth+' × '+f.originalHeight+')';a.href=f.original;a.target='_blank';a.rel='noopener';details.append(summary,p,a);card.append(title,img,details);$('gallery').append(card);}$('count').textContent=items.length+' figures displayed · '+DATA.exports.length+' latest exports · '+DATA.figures.length+' verified archived figures';if(!items.length){const p=document.createElement('p');p.textContent='No figures match these controls. Missing latest-export archives are not replaced with older saves.';$('gallery').append(p);}}
+function metadataCaption(f){const m=f.metadata||{},p=document.createElement('p');p.style.cssText='padding:0 16px';p.textContent=(m.description||'')+' · Metadata: '+(m.metadataRevision?m.metadataRevision+' by '+m.metadataUpdatedBy:'original snapshot')+' · Bookkeeping: '+(m.workupStatus||'not recorded')+' · Scan warnings: '+(m.scanWarnings||'not recorded');return p;}
+function render(){
+ const byFigure=$('mode').value==='figure',type=$('scan').value,search=$('search').value.trim().toLowerCase();
+ $('figureLabel').hidden=!byFigure;$('sampleLabel').hidden=byFigure;
+ const items=DATA.figures.filter(f=>(byFigure?f.key===$('figure').value:f.sample===$('sample').value)&&(type==='all'||f.scanSet.includes('_'+type+'_'))&&(!search||(f.name+' '+f.context).toLowerCase().includes(search)));
+ $('gallery').replaceChildren();
+ for(const f of items){
+  const card=document.createElement('article'),title=document.createElement('h2'),img=document.createElement('img'),details=document.createElement('details'),summary=document.createElement('summary'),p=document.createElement('p'),a=document.createElement('a');
+  title.textContent=byFigure?f.scanSet:labelOf(f.key);img.src=f.image;img.loading='lazy';img.decoding='async';img.alt=f.name+' — '+f.scanSet;
+  summary.textContent='Figure details and original PNG';p.textContent='Original captured PNG/title (not relabeled): '+f.context;
+  a.textContent='Open original full-resolution PNG ('+f.originalWidth+' × '+f.originalHeight+')';a.href=f.original;a.target='_blank';a.rel='noopener';
+  details.append(summary,p,a);card.append(title,metadataCaption(f),img,details);$('gallery').append(card);
+ }
+ $('count').textContent=items.length+' figures displayed · '+DATA.exports.length+' latest exports · '+DATA.figures.length+' verified archived figures';
+ if(!items.length){const p=document.createElement('p');p.textContent='No figures match these controls. Missing latest-export archives are not replaced with older saves.';$('gallery').append(p);}
+}
 for(const id of ['mode','figure','sample','scan','search'])$(id).addEventListener(id==='search'?'input':'change',render);
 function move(delta){const select=$($('mode').value==='figure'?'figure':'sample');if(select.options.length){select.selectedIndex=(select.selectedIndex+delta+select.options.length)%select.options.length;render();}}
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(document.activeElement.tagName))return;if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1);});render();

@@ -25,6 +25,8 @@ CATALOG_COLUMNS = (
     "beam_center_reflection_mode",
     "review_status", "reviewed_at_utc", "reviewer", "review_note",
     "workup_status", "scan_warnings", "has_warnings",
+    "metadata_update_status", "metadata_revision", "metadata_updated_at_utc", "metadata_updated_by",
+    "metadata_update_count", "metadata_record",
     "saved_at_utc", "run_id", "is_latest", "scan_ids", "polarizations",
     "scan_count", "pair_count", "group_count", "has_angular_fit",
     "schema_version", "git_commit", "git_working_tree_clean",
@@ -253,12 +255,154 @@ def _workup_annotations(manifest):
                 "has_warnings": None}
 
 
+METADATA_SAMPLE_FIELDS = (
+    "sample_name", "specimen_description", "diameter_nm", "np_vendor",
+    "mw_g_mol", "mn_g_mol", "pdi", "polymer", "wash_state", "notes",
+)
+METADATA_NUMBER_FIELDS = ("diameter_nm", "mw_g_mol", "mn_g_mol", "pdi")
+
+
+def _validate_metadata_snapshot(original, snapshot):
+    """Apply only allowed presentation fields to a copy of the scientific manifest."""
+    if not isinstance(snapshot, dict) or set(snapshot) != {"sample", "workup_metadata"}:
+        raise ValueError("Metadata snapshot accepts only sample descriptors and workup annotations")
+    sample = snapshot["sample"]
+    if not isinstance(sample, dict) or set(sample) - set(METADATA_SAMPLE_FIELDS):
+        raise ValueError("Unrecognized or scientific field in sample metadata")
+    for key, value in sample.items():
+        if key in METADATA_NUMBER_FIELDS:
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                      or not isfinite(value) or value <= 0):
+                raise ValueError(f"{key} must be a positive finite number or null")
+        elif value is not None and not isinstance(value, str):
+            raise ValueError(f"{key} must be text or null")
+    effective = json.loads(json.dumps(original, allow_nan=False))
+    effective["configuration"]["sample"].update(sample)
+    annotation = snapshot["workup_metadata"]
+    if annotation is not None:
+        allowed = {"workup_status", "status_recorded", "warnings_recorded", "has_warnings", "scans"}
+        if not isinstance(annotation, dict) or set(annotation) != allowed:
+            raise ValueError("Unrecognized workup annotation fields")
+        if not isinstance(annotation["scans"], list) or any(
+            not isinstance(record, dict) or set(record) != {"scan_id", "polarization_deg", "warnings", "has_warning"}
+            for record in annotation["scans"]
+        ):
+            raise ValueError("Unrecognized scan warning fields")
+        effective["workup_metadata"] = annotation
+        if _workup_annotations(effective)["workup_status"] == "unknown":
+            raise ValueError("Workup annotations do not match this export's scan/polarization identities")
+    elif original.get("workup_metadata") is not None:
+        raise ValueError("An existing workup annotation snapshot cannot be removed")
+    return effective
+
+
+def _metadata_changes(before, after):
+    """Canonical old/new values for a readable, independently checked audit log."""
+    changes = []
+    old_sample, new_sample = before["configuration"]["sample"], after["configuration"]["sample"]
+    for key in METADATA_SAMPLE_FIELDS:
+        if old_sample.get(key) != new_sample.get(key):
+            changes.append({"field": f"sample.{key}", "before": old_sample.get(key), "after": new_sample.get(key)})
+    old, new = before.get("workup_metadata"), after.get("workup_metadata")
+    if old != new:
+        for key in ("workup_status", "status_recorded", "warnings_recorded"):
+            if (old or {}).get(key) != (new or {}).get(key):
+                changes.append({"field": f"workup.{key}", "before": (old or {}).get(key), "after": (new or {}).get(key)})
+        old_scans = {(r["scan_id"], r["polarization_deg"]): r for r in (old or {}).get("scans", [])}
+        for record in (new or {}).get("scans", []):
+            identity = record["scan_id"], record["polarization_deg"]
+            previous = old_scans.get(identity, {}).get("warnings")
+            if previous != record["warnings"]:
+                changes.append({"field": f"scan {identity[0]}; pol={identity[1]:g}°.warnings",
+                                "before": previous, "after": record["warnings"]})
+    return changes
+
+
+def read_export_metadata(manifest_path):
+    """Read original metadata plus verified, append-only revisions; never today's CSV/TOML.
+
+    The original manifest and all scientific settings remain unchanged. A broken
+    revision history is rejected in its entirety, never replaced by an older update.
+    Hash chains detect accidental changes; they are not digital signatures.
+    """
+    from datetime import datetime, timezone
+    path = Path(manifest_path)
+    if path.is_symlink():
+        raise ValueError("Export manifest must not be a symbolic link")
+    raw = path.read_bytes()
+    original = json.loads(raw)
+    if (not isinstance(original, dict) or not isinstance(original.get("configuration", {}), dict)
+            or not isinstance(original.get("configuration", {}).get("sample", {}), dict)):
+        raise ValueError("Missing saved sample metadata")
+    digest = hashlib.sha256(raw).hexdigest()
+    effective = json.loads(raw)
+    history = path.parent / "metadata_updates"
+    if history.is_symlink() or (history.exists() and not history.is_dir()):
+        raise ValueError("Metadata history must be a real directory")
+    result = {"manifest": original, "effective_manifest": effective, "manifest_sha256": digest,
+              "revision_sha256": None, "metadata_update_status": "original", "metadata_revision": None,
+              "metadata_updated_at_utc": None, "metadata_updated_by": None,
+              "metadata_update_count": 0, "metadata_record": None}
+    previous_time = None
+    for event_path in sorted(history.glob("*.json")):
+        if event_path.is_symlink():
+            raise ValueError("Metadata records must not be symbolic links")
+        content = event_path.read_bytes()
+        event = json.loads(content)
+        keys = {"schema_version", "event_id", "scan_set_id", "sample_id", "manifest_sha256",
+                "previous_revision_sha256", "updated_at_utc", "updated_by", "note", "sources",
+                "snapshot", "changes"}
+        if not isinstance(event, dict) or set(event) != keys or event["schema_version"] != 1:
+            raise ValueError("Unrecognized metadata revision record")
+        if (event["event_id"] != event_path.stem or event["scan_set_id"] != original.get("scan_set_id")
+                or event["sample_id"] != original["configuration"]["sample"].get("sample_id")
+                or event["manifest_sha256"] != digest
+                or event["previous_revision_sha256"] != result["revision_sha256"]):
+            raise ValueError("Metadata revision identity, manifest fingerprint, or history chain does not match")
+        timestamp = datetime.fromisoformat(event["updated_at_utc"])
+        if (timestamp.tzinfo is None or timestamp.utcoffset() != timezone.utc.utcoffset(timestamp)
+                or (previous_time is not None and timestamp <= previous_time)
+                or not event_path.stem.startswith(timestamp.strftime("%Y%m%dT%H%M%S%fZ") + "_")):
+            raise ValueError("Invalid metadata revision timestamp")
+        if (not isinstance(event["updated_by"], str) or not event["updated_by"].strip()
+                or not isinstance(event["note"], str) or not isinstance(event["sources"], dict)):
+            raise ValueError("Missing metadata revision author or provenance")
+        for source in event["sources"].values():
+            if (not isinstance(source, dict) or set(source) != {"path", "sha256"}
+                    or not isinstance(source["path"], str) or not isinstance(source["sha256"], str)
+                    or len(source["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in source["sha256"])):
+                raise ValueError("Invalid source configuration fingerprint")
+        updated = _validate_metadata_snapshot(original, event["snapshot"])
+        changes = _metadata_changes(effective, updated)
+        if not changes or event["changes"] != changes:
+            raise ValueError("Metadata revision change log does not match its values")
+        effective = updated
+        previous_time = timestamp
+        result.update(effective_manifest=effective, revision_sha256=hashlib.sha256(content).hexdigest(),
+                      metadata_update_status="updated", metadata_revision=event["event_id"],
+                      metadata_updated_at_utc=event["updated_at_utc"], metadata_updated_by=event["updated_by"],
+                      metadata_update_count=result["metadata_update_count"] + 1, metadata_record=str(event_path.resolve()))
+    return result
+
+
 def _catalog_row(manifest_path):
     with manifest_path.open(encoding="utf-8") as file:
         manifest = json.load(file)
     if not isinstance(manifest, dict):
         raise ValueError("Manifest must contain a dictionary")
-    configuration = manifest.get("configuration", {})
+    metadata_problem = None
+    try:
+        revision = read_export_metadata(manifest_path)
+        effective = revision["effective_manifest"]
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        # Keep this saved version in the catalog: an invalid annotation must not
+        # cause latest_only to silently substitute an older scientific export.
+        effective = manifest
+        metadata_problem = f"Metadata updates not applied: {error}"
+        revision = {"metadata_update_status": "invalid", "metadata_revision": None,
+                    "metadata_updated_at_utc": None, "metadata_updated_by": None,
+                    "metadata_update_count": None, "metadata_record": None}
+    configuration = effective.get("configuration", {})
     if not isinstance(configuration, dict):
         raise ValueError("Manifest configuration must be a dictionary")
     sample = configuration.get("sample", {})
@@ -301,6 +445,8 @@ def _catalog_row(manifest_path):
     scan_type = recorded_type.casefold()
     region = _text(scan_set.get("energy_region"))
     notes = []
+    if metadata_problem:
+        notes.append(metadata_problem)
     # Older manifests used longC/longO before these fields were separated.
     # Normalize the catalog view only; never rewrite the historical manifest.
     if scan_type.startswith("long") and len(recorded_type) > 4:
@@ -346,7 +492,9 @@ def _catalog_row(manifest_path):
         "scan_type_recorded": recorded_type or None,
         "beam_center_reflection_mode": reflection_mode,
         **_export_review_metadata(manifest_path, manifest),
-        **_workup_annotations(manifest),
+        **_workup_annotations(effective),
+        **{key: revision[key] for key in ("metadata_update_status", "metadata_revision", "metadata_updated_at_utc",
+            "metadata_updated_by", "metadata_update_count", "metadata_record")},
         "saved_at_utc": saved_at,
         "run_id": manifest_path.parent.parent.name,
         "is_latest": False,

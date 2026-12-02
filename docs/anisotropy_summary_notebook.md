@@ -52,6 +52,11 @@ Bare NP controls (explicit `polymer=none` plus a recorded diameter) instead
 show `Bare NPs`, their diameter and the existing baked/unbaked preparation note;
 they do not have an invented or "not recorded" polymer Mw. Polymer-only
 specimens are not assigned an NP diameter. See [sample_presentation.md](sample_presentation.md).
+
+The catalog and legends also use verified post-export metadata revisions.
+CSV/TOML edits alone are not retroactive: publish an explicit update through
+the browser first, then refresh this notebook's catalog and rerun its summary
+plots. See [export_metadata_updates.md](export_metadata_updates.md).
 Limits, figure size, line width, theme and legend size are editable in the plot
 cell. Refresh/load after creating more exports; nothing updates automatically.
 

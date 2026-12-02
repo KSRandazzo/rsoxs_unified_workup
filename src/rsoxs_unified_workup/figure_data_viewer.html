@@ -92,11 +92,16 @@ async function render(){
   h.textContent=figure.scan_set_id+' — '+figure.name;drawing.className='drawing';drawing.style.aspectRatio=figure.size_inches[0]+'/'+figure.size_inches[1];status.className='status';summary.textContent='Captured data and plot details';pre.textContent=figure.context+'\n'+numericDetails(figure);button.textContent='Download numerical figure bundle';
   button.onclick=()=>{const keys=new Set();function refs(v){if(typeof v==='string'&&DATA.arrays[v])keys.add(v);else if(Array.isArray(v))v.forEach(refs);else if(v&&typeof v==='object')Object.values(v).forEach(refs);}refs(figure);download(figure.name+'.json',JSON.stringify({figure,arrays:Object.fromEntries([...keys].map(k=>[k,DATA.arrays[k]]))}),'application/json');};
   const annotations=figure.annotations||{workup_status:'not_recorded',scan_warnings:'not recorded',has_warnings:null};
+  const description=document.createElement('div');description.className='status';description.textContent=figure.sample_description||'';
+  const revision=document.createElement('div');revision.className='status';
+  const update=figure.metadata_update||{};
+  revision.textContent=update.metadata_revision?'Metadata revision: '+update.metadata_revision+' · by '+update.metadata_updated_by+' · '+update.metadata_updated_at_utc:'Metadata: original export snapshot';
+  if(update.metadata_revision){pre.textContent+='\nMetadata record: '+update.metadata_record+'\nRevision SHA256: '+update.revision_sha256+'\nRecognized sample labels redrawn: '+(figure.metadata_relabel_count||0)+'; other text retains captured wording.';}
   const note=document.createElement('div');note.className='status';
   note.textContent='Bookkeeping: '+annotations.workup_status+' (not scientific approval)';
   const warning=document.createElement('div');warning.className='status'+(annotations.has_warnings?' error':'');
   warning.textContent=(annotations.has_warnings?'WARNING — ':'Scan warnings: ')+annotations.scan_warnings;
-  details.append(summary,pre,button);card.append(h,note,warning,drawing,status,details);$('gallery').append(card);
+  details.append(summary,pre,button);card.append(h,description,revision,note,warning,drawing,status,details);$('gallery').append(card);
   const load=async()=>{try{
    const doc=new DOMParser().parseFromString(figure.svg,'image/svg+xml');if(doc.querySelector('parsererror'))throw Error('Invalid vector recipe');
    const svg=document.importNode(doc.documentElement,true);

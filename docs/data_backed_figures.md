@@ -82,3 +82,9 @@ storage, arbitrary Matplotlib-object reconstruction, or editable fits. Drawing
 recipes/arrays can be reused without Matplotlib; font outlines and vector layout
 capture the initial appearance, with minor browser antialiasing differences.
 PNG export remains available while coverage and report size are evaluated.
+
+An explicit [metadata revision](export_metadata_updates.md) can update report
+descriptors, warnings and recognizable captured sample titles during rebuild,
+without changing any archived scientific or figure data. Unmatched titles
+retain historical wording; the effective metadata and revision are displayed
+above the figure. Existing HTML files are not refreshed automatically.

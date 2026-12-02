@@ -148,7 +148,7 @@ class RingWindowTests(unittest.TestCase):
         with patch.object(config,'load_scan_set',return_value={'processing':settings(0,90)}), self.assertRaisesRegex(ValueError,'180 or 360'):
             exec(source,{})
 
-    def test_tomls_first_cell_and_browser_new_old_schema(self):
+    def test_tomls_first_cell_and_catalog_only_browser(self):
         root=Path(__file__).resolve().parents[1]
         import tomllib
         for path in (root/'config/processing').glob('*.toml'):
@@ -163,4 +163,6 @@ class RingWindowTests(unittest.TestCase):
         self.assertNotIn('half_ring',code)
         self.assertNotIn('full_ring',code)
         browser=json.loads((root/'notebooks/browse_results.ipynb').read_text())
-        self.assertTrue(any('if "normalization_mode" in dataset["anisotropy"].dims else' in ''.join(c['source']) for c in browser['cells']))
+        browser_code='\n'.join(''.join(c['source']) for c in browser['cells'] if c['cell_type']=='code')
+        self.assertNotIn('def plot_saved_anisotropy',browser_code)
+        self.assertIn('OPEN_DATASET = False',browser_code)

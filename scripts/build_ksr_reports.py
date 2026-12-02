@@ -65,7 +65,11 @@ def metadata(row):
             'sampleNotes': string('sample_notes'),
             'bareNP': string('polymer').casefold() == 'none' and (number('diameter_nm') or 0) > 0,
             'description': string('sample_description'), 'saved': string('saved_at_utc'),
-            'reviewStatus': string('review_status'), 'manifest': string('manifest_path')}
+            'reviewStatus': string('review_status'), 'manifest': string('manifest_path'),
+            'metadataRevision': string('metadata_revision'), 'metadataUpdatedAt': string('metadata_updated_at_utc'),
+            'metadataUpdatedBy': string('metadata_updated_by'), 'metadataRecord': string('metadata_record'),
+            'metadataUpdateStatus': string('metadata_update_status'),
+            'scanWarnings': string('scan_warnings'), 'workupStatus': string('workup_status')}
 
 
 def packed(array, dtype='<f8'):
@@ -87,6 +91,8 @@ def figure_payload(view):
     payload = {'exports': [], 'figures': [], 'warnings': []}
     for _, row in view.iterrows():
         meta = metadata(row)
+        if meta['metadataUpdateStatus'] == 'invalid':
+            raise ValueError('Invalid metadata history for '+meta['scanSet']+'; inspect it before rebuilding reports')
         export = Path(row['manifest_path']).resolve().parent
         index_path = export/'figures/figure_manifest.json'
         payload['exports'].append(meta)
@@ -116,7 +122,7 @@ def figure_payload(view):
                     image = inline_image(preview, 'JPEG', quality=84, optimize=True)
                 payload['figures'].append({'scanSet': meta['scanSet'], 'sample': meta['id'],
                     'key': key, 'name': canonical, 'occurrence': occurrence,
-                    'context': figure.get('figure_context') or '', 'image': image,
+                    'context': figure.get('figure_context') or '', 'image': image, 'metadata': meta,
                     'original': path.as_uri(), 'sha256': figure['sha256'],
                     'originalWidth': figure['width_pixels'], 'originalHeight': figure['height_pixels']})
             print(f"Figures: {row['scan_set_id']}: {len(index['figures'])}", flush=True)
@@ -165,6 +171,8 @@ def story_payload(ns, view):
     payload = {'stories': STORIES, 'samples': [], 'sources': [], 'warnings': [],
                'energies': [284.8, 286.], 'washingTolerance': .05}
     for _, row in chosen.iterrows():
+        if str(row.get('metadata_update_status')) == 'invalid':
+            raise ValueError('Invalid metadata history for '+str(row['scan_set_id']))
         payload['samples'].append(metadata(row))
         try:
             sources = ns['load_summary_sources'](view.loc[[row.name]], energies_ev=payload['energies'])

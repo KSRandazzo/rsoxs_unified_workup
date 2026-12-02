@@ -28,10 +28,11 @@ invented. This text and all sample metadata are included in future manifests.
 
 Current CSV/TOML edits are not retroactive metadata updates to saved exports.
 Do not edit saved manifests or figure indexes directly: their fingerprints
-protect the relationship between numerical results and figure recipes. A
-future post-export annotation feature should preserve that original record
-and publish revised metadata separately. Historical captured title outlines
-are not automatically editable text just because their data is exported.
+protect the relationship between numerical results and figure recipes.
+Explicit post-export metadata updates preserve that original record and publish
+revisions separately; see [export_metadata_updates.md](export_metadata_updates.md).
+Historical captured titles are not automatically editable text; recognizable
+sample labels are redrawn only during a report rebuild.
 
 The portable catalog exposes saved notes as `sample_notes`. Summary legends
 omit polymer Mw for bare controls and retain NP diameter and explicit baked/
@@ -43,9 +44,9 @@ Saved manifests already preserve the full sample row, including Mw, Mn, PDI,
 diameter, vendor, polymer, wash state and notes. Those fields remain unmodified;
 no numeric value is removed or invented for bare samples. Catalog descriptions
 can be rebuilt from older manifests without rewriting those exports. Historical
-PNG titles and captured data-backed SVG titles remain immutable snapshots;
-these labels affect future plots, and generated reports need an explicit rebuild
-to incorporate updated catalog/story wording.
+PNG titles and captured data-backed SVG archives remain immutable snapshots;
+data-backed reports can redraw recognized sample labels from an explicit metadata
+revision. Generated reports need an explicit rebuild to show those changes.
 
 The static-mask review draws the configured beamstop boundary in cyan. Only
 the outline color changes; mask pixels, beamstop vertices and calculations do

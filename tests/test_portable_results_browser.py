@@ -187,6 +187,10 @@ class PortableReaderTests(unittest.TestCase):
                 if cell["id"] != "portable-reader-setup"
                 else FORBIDDEN_IMPORTS
             )
+            # Only deliberate post-export writes require the local project.
+            # Portable catalog/array browsing remains processing-independent.
+            if cell["id"] in {"metadata-update-preview", "metadata-update-confirm"}:
+                forbidden = forbidden - {"rsoxs_unified_workup"}
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     self.assertFalse({alias.name.split(".")[0] for alias in node.names} & forbidden)

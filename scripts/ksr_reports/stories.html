@@ -63,6 +63,8 @@ function renderSamples(){
     strong.textContent=isBare(s)?bareLabel(s):activeStory()==='Chemistry'?(s.polymer||'unknown polymer'):activeStory()==='MW'?mw(s):mw(s)+(s.wash==='washed'?' · washed':s.wash==='unwashed'?'':' · wash unknown');
     small.textContent=s.id+' · NP '+(s.diameter??'not recorded')+' nm'+(activeStory()==='Chemistry'&&!isBare(s)?' · '+mw(s):'')+(activeStory()!=='Washing'&&s.wash==='washed'?' · washed':'');
     text.append(strong,small);label.append(input,swatch,text);root.append(label);
+    label.title=(s.metadataRevision?'Metadata revision '+s.metadataRevision+' by '+s.metadataUpdatedBy+'; '+s.metadataUpdatedAt:'Original metadata snapshot')+'; warnings: '+(s.scanWarnings||'not recorded');
+    if(s.scanWarnings&&s.scanWarnings!=='none'&&s.scanWarnings!=='not recorded'){const warning=document.createElement('small');warning.textContent='WARNING: '+s.scanWarnings;warning.style.color='#ffb4c6';text.append(warning);}
   }
   const missing=DATA.missing[activeStory()];if(missing.length){const p=document.createElement('p');p.textContent='Missing samples skipped: '+missing.join(', ');root.append(p);}
 }
@@ -204,6 +206,8 @@ async function review(){
   let shown=0,unavailable=0;
   for(const curve of selected){
     const detector=curve.source.detector;
+    const metadataNote=document.createElement('p');metadataNote.className='muted';
+    metadataNote.textContent=curve.sample.id+' · '+(curve.sample.metadataRevision?'Metadata revision '+curve.sample.metadataRevision+' by '+curve.sample.metadataUpdatedBy:'Original metadata snapshot')+' · Warnings: '+(curve.sample.scanWarnings||'not recorded');root.append(metadataNote);
     if(all){
       const heading=document.createElement('h3');heading.className='detector-sample-heading';
       heading.textContent=sampleLabel(curve.sample)+'; Energy '+curve.source.energies[ei]+' eV'+(detector?'; fingerprints verified at '+detector.verifiedEnergy+' eV':'');root.append(heading);

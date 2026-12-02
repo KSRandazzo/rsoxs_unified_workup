@@ -516,15 +516,22 @@ def build_figure_report(export_directories, output_path):
             continue
         payload["arrays"].update(arrays)
         # load_archive verified this immutable scientific manifest's hash.
-        manifest = json.loads((root / "manifest.json").read_bytes())
-        from rsoxs_unified_workup.catalog import _workup_annotations
-        annotations = _workup_annotations(manifest)
+        from rsoxs_unified_workup.catalog import _workup_annotations, read_export_metadata, sample_description
+        from rsoxs_unified_workup.presentation import present_figure
+        saved = read_export_metadata(root / "manifest.json")
+        manifest, effective = saved["manifest"], saved["effective_manifest"]
+        annotations = _workup_annotations(effective)
+        sample = effective["configuration"]["sample"]
+        revision = {key: saved[key] for key in ("metadata_revision", "metadata_updated_at_utc",
+                   "metadata_updated_by", "metadata_update_count", "metadata_record", "revision_sha256")}
         occurrences = {}
         for figure in index["figures"]:
             family = figure["name"].replace(index["scan_set_id"], "{scan-set}")
             occurrences[family] = occurrences.get(family, 0) + 1
-            payload["figures"].append(dict(figure, scan_set_id=index["scan_set_id"],
-                workup_metadata=manifest.get("workup_metadata"), annotations=annotations,
+            presented = present_figure(figure, manifest["configuration"]["sample"], sample) if saved["metadata_revision"] else figure
+            payload["figures"].append(dict(presented, scan_set_id=index["scan_set_id"],
+                sample_description=sample_description(sample), metadata_update=revision,
+                workup_metadata=effective.get("workup_metadata"), annotations=annotations,
                 review_status=manifest.get("review_status", "unknown"),
                 figure_key=f"{family}#{occurrences[family]}", figure_family=family,
                 occurrence=occurrences[family]))

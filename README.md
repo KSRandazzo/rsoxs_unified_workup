@@ -22,6 +22,10 @@ Use an environment with `requirements-browse.txt` dependencies. It includes
 filters for the beam-centering mask reflection setting saved in each export.
 See [portable browser instructions](docs/portable_results_browser.md).
 
+For explicit post-export descriptor/warning corrections, use the optional
+preview/confirm cells in the browser. Original scientific exports remain
+unchanged; see [metadata updates](docs/export_metadata_updates.md).
+
 The notebook's anisotropy-versus-energy review first averages signed
 pointwise anisotropy over chi, optionally takes the absolute value, and
 then averages or sums across a chosen q range. User-defined vertical energy

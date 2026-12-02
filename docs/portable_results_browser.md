@@ -1,6 +1,6 @@
 # Portable, read-only saved-results browser
 
-`notebooks/browse_results.ipynb` is self-contained. It includes its metadata
+The read-only portion of `notebooks/browse_results.ipynb` is self-contained. It includes its metadata
 reader functions and does not import `rsoxs_unified_workup`, processing
 configuration, PyHyperScattering, or a beamline client. You can copy just
 the notebook to another computer and point it at copied saved exports.
@@ -48,13 +48,18 @@ normalization, or export is performed. Each pair keeps its native q grid.
 
 ## Parallel work and safety
 
-All provided browser cells read files; they do not modify saved exports,
+The catalog, inspection and analysis cells read files; they do not modify saved exports,
 configuration files, or a workup kernel's variables. Separate kernels may
 share CPU, memory, and disk bandwidth, so large later analysis can slow a
 running workup without changing its results. Do not explicitly attach both
 notebooks to one running kernel. The operating system does not enforce
 read-only permissions here; adding your own write calls would change this
 behavior. Saving the browser notebook itself does not change any export.
+
+The optional post-export metadata preview/confirmation cells are the deliberate
+exception: both default to disabled, and publication requires explicit opt-in
+and typed confirmation. They require the local project environment, unlike
+portable read-only browsing. See [export_metadata_updates.md](export_metadata_updates.md).
 
 Refresh only discovers exports with finalized manifests and Zarr metadata.
 It skips incomplete stores and does not repeat full array verification.
