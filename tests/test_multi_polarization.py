@@ -178,9 +178,9 @@ class LoadingTests(unittest.TestCase):
     def test_missing_sample_descriptors_are_not_a_blocker(self):
         label = loading.build_base_description(configuration()['sample'])
         self.assertEqual(label, 'Synthetic')
-        self.assertEqual(loading.build_base_description({'sample_name': 'Bare', 'diameter_nm': 50, 'polymer': 'none'}), 'Bare, D=50nm SiNPs')
+        self.assertEqual(loading.build_base_description({'sample_name': 'Bare', 'diameter_nm': 50, 'polymer': 'none'}), 'Bare NPs (D=50 nm)')
         label = loading.build_base_description({'diameter_nm': 50, 'mw_g_mol': 259000, 'polymer': 'PS', 'wash_state': 'unwashed'})
-        self.assertEqual(label, 'Nanocomposite with D=50nm SiNPs, Mw=259kDa PS, unwashed')
+        self.assertEqual(label, 'NPs (D=50 nm), PS (Mw=259 kDa), unwashed')
 
     def test_dtype_and_only_explicit_polarizations_selected(self):
         source = source_array((0, 90, 45, 135), dtype=np.uint32)

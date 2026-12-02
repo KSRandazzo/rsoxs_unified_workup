@@ -48,6 +48,10 @@ columns. Samples retain their colors; a single legend is placed to the right.
 Each sample label lists saved Mw in g/mol and NP diameter in nm. Only explicitly
 washed samples get a "washed" suffix; unwashed samples have no wash-state text.
 Missing Mw/diameter is labeled "not recorded"; nothing is inferred from a name.
+Bare NP controls (explicit `polymer=none` plus a recorded diameter) instead
+show `Bare NPs`, their diameter and the existing baked/unbaked preparation note;
+they do not have an invented or "not recorded" polymer Mw. Polymer-only
+specimens are not assigned an NP diameter. See [sample_presentation.md](sample_presentation.md).
 Limits, figure size, line width, theme and legend size are editable in the plot
 cell. Refresh/load after creating more exports; nothing updates automatically.
 

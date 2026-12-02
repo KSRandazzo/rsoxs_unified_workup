@@ -5,6 +5,7 @@ import numpy as np
 from matplotlib.colors import LogNorm
 from matplotlib.patches import Circle, Patch, Wedge
 import matplotlib.ticker as mticker
+from rsoxs_unified_workup.catalog import sample_description, sample_display_name
 from rsoxs_unified_workup.config import (
     validate_requested_energies,
     pair_scan_records,
@@ -141,8 +142,8 @@ def plot_raw_frames(
             fig.suptitle(
                 f"Selected energy frames for Scan "
                 f"{scan_data['scan_id']}: "
-                f"{scan_data['sample_name']}\n"
-                f"{scan_data['description']}",
+                f"{sample_display_name(scan_data)}\n"
+                f"{sample_description(scan_data)}, polarization={scan_data['polarization_deg']:g}°",
                 fontsize=16,
             )
 
@@ -217,8 +218,8 @@ def plot_dark_histograms(
         fig.suptitle(
             f"Dark histogram for Scan "
             f"{scan_data['scan_id']}\n"
-            f"{scan_data['sample_name']}: "
-            f"{scan_data['description']}\n"
+            f"{sample_display_name(scan_data)}: "
+            f"{sample_description(scan_data)}, polarization={scan_data['polarization_deg']:g}°\n"
             f"Candidate cutoff={cutoff:.2f}; "
             f"upper {100 - upper_percentile:g}% excluded"
         )
@@ -260,7 +261,7 @@ def plot_dark_masks(scans, dark_masks):
         axis.set_ylim(0, mask.sizes["pix_y"])
         axis.set_aspect("equal")
         axis.set_title(
-            f"{scan_data['sample_name']}: "
+            f"{sample_display_name(scan_data)}: "
             f"Scan {scan_data['scan_id']}, "
             f"polarization={polarization}°\n"
             f"{len(x_positions):,} masked pixels"
@@ -274,8 +275,8 @@ def plot_dark_masks(scans, dark_masks):
     first_scan = next(iter(scans.values()))
     fig.suptitle(
         f"Dark-derived hot-pixel masks\n"
-        f"{first_scan['sample_name']}: "
-        f"{first_scan['base_description']}",
+        f"{sample_display_name(first_scan)}: "
+        f"{sample_description(first_scan)}",
         fontsize=16,
     )
 
@@ -323,11 +324,11 @@ def plot_static_mask_overlays(
         axes[row, 0].plot(
             closed_vertices[:, 0],
             closed_vertices[:, 1],
-            color="fuchsia",
+            color="cyan",
             linewidth=2,
         )
         axes[row, 0].set_title(
-            f"{scan_data['sample_name']}: "
+            f"{sample_display_name(scan_data)}: "
             f"Scan {scan_data['scan_id']}, "
             f"polarization={polarization}°\n"
             f"Raw sum with beamstop outline"
@@ -344,7 +345,7 @@ def plot_static_mask_overlays(
             origin="lower",
         )
         axes[row, 1].set_title(
-            f"{scan_data['sample_name']}: "
+            f"{sample_display_name(scan_data)}: "
             f"Scan {scan_data['scan_id']}, "
             f"polarization={polarization}°\n"
             f"After static mask"
@@ -365,8 +366,8 @@ def plot_static_mask_overlays(
     first_scan = next(iter(scans.values()))
     fig.suptitle(
         f"Static-mask review\n"
-        f"{first_scan['sample_name']}: "
-        f"{first_scan['base_description']}",
+        f"{sample_display_name(first_scan)}: "
+        f"{sample_description(first_scan)}",
         fontsize=16,
     )
 
@@ -458,7 +459,7 @@ def plot_saturation_overlays(
                     label="Pairwise saturated pixels",
                 )
                 axis.set_title(
-                    f"{scan_data['sample_name']}: "
+                    f"{sample_display_name(scan_data)}: "
                     f"Scan {scan_data['scan_id']}, "
                     f"polarization={polarization}°\n"
                     f"Pair={pair_label}; "
@@ -484,8 +485,8 @@ def plot_saturation_overlays(
         first_scan = next(iter(scans.values()))
         fig.suptitle(
             f"Pairwise saturation-mask review\n"
-            f"{first_scan['sample_name']}: "
-            f"{first_scan['base_description']}",
+            f"{sample_display_name(first_scan)}: "
+            f"{sample_description(first_scan)}",
             fontsize=16,
         )
 
@@ -630,8 +631,8 @@ def plot_center_mask_review(
             fig.suptitle(
                 f"Center-mask review: pair {pair_label}\n"
                 f"Scans {scan_label}\n"
-                f"{scan_record['sample_name']}: "
-                f"{scan_record['base_description']}",
+                f"{sample_display_name(scan_record)}: "
+                f"{sample_description(scan_record)}",
                 fontsize=16,
             )
 
@@ -699,7 +700,7 @@ def plot_final_masked_frames(
                 )
             )
             axis.set_title(
-                f"{scan_data['sample_name']}: "
+                f"{sample_display_name(scan_data)}: "
                 f"Scan {scan_data['scan_id']}, "
                 f"polarization={polarization}°\n"
                 f"Energy={data.energy.values[index]:g} eV"
@@ -716,8 +717,8 @@ def plot_final_masked_frames(
     )
     fig.suptitle(
         f"Final masked frames and outer usable radius\n"
-        f"{first_scan['sample_name']}: "
-        f"{first_scan['base_description']}",
+        f"{sample_display_name(first_scan)}: "
+        f"{sample_description(first_scan)}",
         fontsize=16,
     )
 
@@ -914,8 +915,8 @@ def plot_beam_center_fit(fit_result, scan_record):
             f"{scan_record['scan_id']}, "
             f"polarization="
             f"{fit_result['polarization_deg']}°\n"
-            f"{scan_record['sample_name']}: "
-            f"{scan_record['base_description']}\n"
+            f"{sample_display_name(scan_record)}: "
+            f"{sample_description(scan_record)}\n"
             f"Fine center=({fine_center['x']}, "
             f"{fine_center['y']}); "
             f"energy={fit_result['actual_fit_energy']:g} eV",
@@ -1050,8 +1051,8 @@ def plot_integration_review(scan_record, processing):
                 f"{scan_record['scan_id']}, "
                 f"polarization="
                 f"{scan_record['polarization_deg']}°\n"
-                f"{scan_record['sample_name']}: "
-                f"{scan_record['base_description']}\n"
+                f"{sample_display_name(scan_record)}: "
+                f"{sample_description(scan_record)}\n"
                 f"Energy={float(energy):g} eV; "
                 f"shared center="
                 f"({result['beam_center_x']}, "
@@ -1177,8 +1178,8 @@ def plot_dark_integration_review(
                 f"{scan_record['scan_id']}, "
                 f"polarization="
                 f"{scan_record['polarization_deg']}°\n"
-                f"{scan_record['sample_name']}: "
-                f"{scan_record['base_description']}\n"
+                f"{sample_display_name(scan_record)}: "
+                f"{sample_description(scan_record)}\n"
                 f"Energy={float(energy):g} eV",
                 fontsize=15,
             )
@@ -1262,8 +1263,8 @@ def plot_normalization_review(scans, processing):
             fig.suptitle(
                 f"Normalization review at "
                 f"{float(energy):g} eV\n"
-                f"{first_scan['sample_name']}: "
-                f"{first_scan['base_description']}\n"
+                f"{sample_display_name(first_scan)}: "
+                f"{sample_description(first_scan)}\n"
                 f"Half ring: center="
                 f"{first_result['half_ring_center_degrees']:g}°, "
                 f"halfwidth="
@@ -1311,8 +1312,8 @@ def plot_flux_correction_review(scans, processing):
         axis.legend()
         fig.suptitle(
             f"Incident-flux monitor review\n"
-            f"{first_scan['sample_name']}: "
-            f"{first_scan['base_description']}",
+            f"{sample_display_name(first_scan)}: "
+            f"{sample_description(first_scan)}",
             fontsize=15,
         )
 
@@ -1374,8 +1375,8 @@ def plot_flux_correction_review(scans, processing):
             fig.suptitle(
                 f"Flux-correction review at "
                 f"{float(energy):g} eV\n"
-                f"{first_scan['sample_name']}: "
-                f"{first_scan['base_description']}",
+                f"{sample_display_name(first_scan)}: "
+                f"{sample_description(first_scan)}",
                 fontsize=15,
             )
 
@@ -1454,8 +1455,8 @@ def plot_sector_anisotropy_review(
             fig.suptitle(
                 f"Anisotropy by sector using "
                 f"{mode.replace('_', ' ')} normalization\n"
-                f"{first_scan['sample_name']}: "
-                f"{first_scan['base_description']}",
+                f"{sample_display_name(first_scan)}: "
+                f"{sample_description(first_scan)}",
                 fontsize=16,
             )
 
@@ -1609,8 +1610,8 @@ def plot_anisotropy_sector_overlays(
             fig.suptitle(
                 f"Anisotropy-sector review for "
                 f"{pair['pair_id']}\n"
-                f"{first_scan['sample_name']}: "
-                f"{first_scan['base_description']}\n"
+                f"{sample_display_name(first_scan)}: "
+                f"{sample_description(first_scan)}\n"
                 f"Energy={energies[energy_index]:g} eV; "
                 f"purple=parallel, white=perpendicular",
                 fontsize=16,
@@ -1725,8 +1726,8 @@ def plot_aggregate_anisotropy_comparison(
             fig.suptitle(
                 f"Aggregate anisotropy comparison: "
                 f"{mode.replace('_', ' ')}\n"
-                f"{first_scan['sample_name']}: "
-                f"{first_scan['base_description']}",
+                f"{sample_display_name(first_scan)}: "
+                f"{sample_description(first_scan)}",
                 fontsize=16,
             )
 
@@ -1897,8 +1898,8 @@ def plot_pointwise_anisotropy_review(
                         f"{pair_id}; "
                         f"{mode.replace('_', ' ')}; "
                         f"Energy={float(energy):g} eV\n"
-                        f"{first_scan['sample_name']}: "
-                        f"{first_scan['base_description']}",
+                        f"{sample_display_name(first_scan)}: "
+                        f"{sample_description(first_scan)}",
                         fontsize=15,
                     )
 
@@ -2457,7 +2458,7 @@ def plot_ring_mean_intensity_review(scans, processing, vmin=None, vmax=None):
             )
             fig.suptitle(
                 f"Flux-corrected ring-mean intensity: polarization={polarization}°\n"
-                f"Scan {record['scan_id']}: {record['sample_name']}\n"
+                f"Scan {record['scan_id']}: {sample_display_name(record)}\n"
                 "Q capped; no ring normalization; logarithmic display"
             )
             show_named_figure(fig, "flux-corrected-ring-mean-intensity-review")

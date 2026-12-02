@@ -3,6 +3,7 @@ from copy import deepcopy
 import numpy as np
 import pandas as pd
 import xarray as xr
+from rsoxs_unified_workup.catalog import sample_description
 
 from rsoxs_unified_workup.config import (
     configured_scan_records,
@@ -14,41 +15,9 @@ from rsoxs_unified_workup.config import (
 )
 
 
-def _compact_number(value):
-    """Format a number without unnecessary trailing zeros."""
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return f"{number:g}" if np.isfinite(number) else None
-
-
 def build_base_description(sample):
-    """Build the descriptive text used in plots."""
-    diameter = _compact_number(sample.get("diameter_nm"))
-    mw = _compact_number(sample.get("mw_g_mol"))
-    mw_kda = _compact_number(float(mw) / 1000) if mw is not None else None
-
-    def text(key):
-        value = sample.get(key)
-        return str(value) if isinstance(value, str) and value.strip() else None
-
-    polymer = text("polymer")
-    wash_state = text("wash_state")
-    if diameter and mw_kda and polymer and polymer.casefold() != "none" and wash_state:
-        return (
-            f"Nanocomposite with D={diameter}nm SiNPs, "
-            f"Mw={mw_kda}kDa {polymer}, {wash_state}"
-        )
-    # Missing descriptors are metadata, not a reason to block image loading.
-    parts = [text("sample_name") or text("sample_id") or "Sample"]
-    if diameter:
-        parts.append(f"D={diameter}nm SiNPs")
-    if polymer and polymer.casefold() != "none":
-        parts.append(f"Mw={mw_kda}kDa {polymer}" if mw_kda else polymer)
-    if wash_state:
-        parts.append(wash_state)
-    return ", ".join(parts)
+    """Describe only recorded properties; missing descriptors never block loading."""
+    return sample_description(sample)
 
 
 def scan_ids_by_polarization(scan_set_data):

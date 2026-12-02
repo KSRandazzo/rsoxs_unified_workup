@@ -57,10 +57,13 @@ def metadata(row):
             return None
     def string(key):
         value = row.get(key)
-        return '' if value is None or str(value) == 'nan' else str(value)
+        text = '' if value is None else str(value).strip()
+        return '' if text.casefold() in {'', 'nan', 'n/a', 'na', 'null', '<na>'} else text
     return {'id': string('sample_id'), 'scanSet': string('scan_set_id'),
             'mw': number('mw_g_mol'), 'diameter': number('diameter_nm'),
             'wash': string('wash_state'), 'polymer': string('polymer'),
+            'sampleNotes': string('sample_notes'),
+            'bareNP': string('polymer').casefold() == 'none' and (number('diameter_nm') or 0) > 0,
             'description': string('sample_description'), 'saved': string('saved_at_utc'),
             'reviewStatus': string('review_status'), 'manifest': string('manifest_path')}
 

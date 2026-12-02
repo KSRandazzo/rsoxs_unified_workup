@@ -10,6 +10,7 @@ import hashlib
 import os
 from pathlib import Path
 import warnings
+from math import isfinite
 
 import pandas as pd
 
@@ -19,7 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 CATALOG_COLUMNS = (
     "sample_description", "sample_id", "sample_name", "polymer",
-    "diameter_nm", "wash_state", "np_vendor", "mw_g_mol", "mn_g_mol", "pdi",
+    "diameter_nm", "wash_state", "np_vendor", "mw_g_mol", "mn_g_mol", "pdi", "sample_notes", "specimen_description",
     "scan_set_id", "scan_type", "energy_region", "scan_type_recorded",
     "beam_center_reflection_mode",
     "review_status", "reviewed_at_utc", "reviewer", "review_note",
@@ -46,6 +47,71 @@ def _number_label(value):
     except ValueError:
         return text
     return f"{number:g}" if pd.notna(number) else ""
+
+
+def sample_text(value):
+    """Clean optional display text without changing stored sample metadata."""
+    text = _text(value)
+    return "" if text.casefold() in {"", "none", "n/a", "na", "nan", "null", "<na>"} else text
+
+
+def sample_number(value):
+    """Positive finite metadata for labels; missing/zero is not a real quantity."""
+    try:
+        number = float(sample_text(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if isfinite(number) and number > 0 else None
+
+
+def sample_is_bare(sample):
+    """Explicit no-polymer plus NP diameter; unknown polymer is not 'bare'."""
+    return (_text(sample.get("polymer")).casefold() == "none"
+            and sample_number(sample.get("diameter_nm")) is not None)
+
+
+def sample_display_name(sample):
+    return sample_text(sample.get("sample_name")) or sample_text(sample.get("sample_id")) or "Sample"
+
+
+def sample_preparation_label(sample):
+    """Recognize only existing explicit bare-control notes, not arbitrary prose."""
+    notes = sample_text(sample.get("sample_notes", sample.get("notes"))).casefold()
+    return {"bare_baked": "baked", "bare_unbaked": "unbaked"}.get(notes, "") if sample_is_bare(sample) else ""
+
+
+def sample_details(sample):
+    """Generic presentation: no assumed NP material or nanocomposite specimen."""
+    diameter = sample_number(sample.get("diameter_nm"))
+    mw = sample_number(sample.get("mw_g_mol"))
+    polymer = sample_text(sample.get("polymer"))
+    wash = sample_text(sample.get("wash_state"))
+    description = sample_text(sample.get("specimen_description"))
+    parts = [description] if description else []
+    if diameter is not None:
+        if description:
+            parts.append(f"NP diameter={diameter:g} nm")
+        else:
+            kind = "Bare NPs" if sample_is_bare(sample) else "NPs"
+            parts.append(f"{kind} (D={diameter:g} nm)")
+    if polymer and (not description or mw is not None):
+        parts.append(f"{polymer} (Mw={mw / 1000:g} kDa)" if mw is not None else polymer)
+    elif not description and _text(sample.get("polymer")).casefold() == "none" and diameter is None:
+        parts.append("no polymer")
+    elif mw is not None and not sample_is_bare(sample):
+        parts.append(f"Mw={mw / 1000:g} kDa")
+    if wash:
+        parts.append(wash)
+    preparation = sample_preparation_label(sample)
+    if preparation:
+        parts.append(preparation)
+    return ", ".join(parts)
+
+
+def sample_description(sample):
+    """Fresh display text, with a fallback for older minimal scan dictionaries."""
+    return (sample_details(sample) or sample_text(sample.get("base_description"))
+            or sample_display_name(sample))
 
 
 def _beam_center_reflection_mode(configuration):
@@ -249,17 +315,12 @@ def _catalog_row(manifest_path):
         notes.append("Beam-center mask reflection mode was not recorded or is unreadable")
 
     sample_id = _text(sample.get("sample_id") or scan_set.get("sample_id"))
-    sample_name = _text(sample.get("sample_name"))
+    sample_name = sample_text(sample.get("sample_name"))
     polymer = _text(sample.get("polymer"))
-    wash_state = _text(sample.get("wash_state"))
-    details = [polymer]
-    diameter = _number_label(sample.get("diameter_nm"))
-    if diameter:
-        details.append(f"{diameter} nm")
-    details.append(wash_state)
+    wash_state = sample_text(sample.get("wash_state"))
     description = " | ".join(part for part in (
         sample_name or sample_id or scan_set_id,
-        ", ".join(part for part in details if part),
+        sample_details(sample),
         " ".join(part for part in (scan_type, region) if part),
     ) if part)
     scans = configuration.get("scans", [])
@@ -276,6 +337,8 @@ def _catalog_row(manifest_path):
         "polymer": polymer or None,
         "diameter_nm": sample.get("diameter_nm"),
         "wash_state": wash_state or None,
+        "sample_notes": sample_text(sample.get("notes")) or None,
+        "specimen_description": sample_text(sample.get("specimen_description")) or None,
         **{name: sample.get(name) for name in ("np_vendor", "mw_g_mol", "mn_g_mol", "pdi")},
         "scan_set_id": scan_set_id,
         "scan_type": scan_type or None,
