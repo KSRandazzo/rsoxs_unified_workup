@@ -20,6 +20,35 @@ const sandbox={document:{getElementById:()=>({textContent:JSON.stringify({arrays
  ImageData:class{constructor(data,width,height){Object.assign(this,{data,width,height});}},
  Float16Array:globalThis.Float16Array};
 vm.createContext(sandbox);vm.runInContext(source.split('let generation=')[0],sandbox);
+// Regression: widen only the incident-flux figure to include its actual title.
+// Figure-level text is measured; out-of-bounds data paths are deliberately ignored.
+function titleFixture(bounds){
+ const text={localName:'g',id:'f1_0_text_23',getBBox:()=>bounds};
+ const data={localName:'g',id:'f1_0_axes_1',getBBox:()=>{throw Error('Must not measure axes/data');}};
+ const rectangle={attributes:{d:'M 0 360 L 504 360 L 504 0 L 0 0 z'},
+  setAttribute(name,value){this.attributes[name]=value;}};
+ const background={localName:'g',id:'f1_0_patch_1',querySelector:()=>rectangle};
+ const root={localName:'g',id:'f1_0_figure_1',children:[background,text,data]};
+ return {children:[root],rectangle,viewBox:{baseVal:{x:0,y:0,width:504,height:360}},attributes:{},
+  setAttribute(name,value){this.attributes[name]=value;}};
+}
+const flux={name:'incident-flux-monitor-review'};
+const clipped=titleFixture({x:-30,width:564});
+assert.deepEqual(Array.from(sandbox.fitFluxTitle(clipped,flux)),[-36,0,576,360]);
+assert.equal(clipped.attributes.viewBox,'-36 0 576 360');
+assert.equal(clipped.rectangle.attributes.d,'M -36 360 L 540 360 L 540 0 L -36 0 z');
+const unchanged=titleFixture({x:100,width:304});
+assert.equal(sandbox.fitFluxTitle(unchanged,flux),null);
+assert.deepEqual(unchanged.attributes,{});
+assert.equal(unchanged.rectangle.attributes.d,'M 0 360 L 504 360 L 504 0 L 0 0 z');
+const other=titleFixture({x:-30,width:564});
+assert.equal(sandbox.fitFluxTitle(other,{name:'anisotropy-review'}),null);
+assert.deepEqual(other.attributes,{});
+assert.equal(other.rectangle.attributes.d,'M 0 360 L 504 360 L 504 0 L 0 0 z');
+const invalid=titleFixture({x:NaN,width:10});
+assert.equal(sandbox.fitFluxTitle(invalid,flux),null);
+assert.equal(sandbox.fitFluxTitle({children:[]},flux),null);
+assert.ok(source.includes('if(expanded)drawing.style.aspectRatio=expanded[2]'));
 (async()=>{
  for(const layer of input.figure.layers){
   const canvas=new Canvas();await sandbox.drawLayer(canvas,layer,input.figure);

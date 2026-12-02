@@ -51,6 +51,33 @@ async function drawLayer(canvas,layer,figure){
   ctx.scale(sx,sy);const paths=new Map();for(const [x,y,code,style] of layer.entries){if(!paths.has(code))paths.set(code,new Path2D(code));ctx.save();ctx.translate(x,y);pathDraw(ctx,paths.get(code),style);ctx.restore();}
  }else throw Error('Unsupported drawing layer '+layer.kind);
 }
+function fitFluxTitle(svg,figure){
+ // This small figure's long sample title can extend beyond its original frame.
+ // Measure only Matplotlib's figure-level text, not clipped data paths or masks.
+ // Widen the viewport; all captured curve coordinates and clip paths stay intact.
+ if(figure.name!=='incident-flux-monitor-review')return null;
+ const root=[...svg.children].find(e=>e.localName==='g'&&/(?:^|_)figure_\d+$/.test(e.id));
+ if(!root)return null;
+ const frame=svg.viewBox.baseVal,padding=6;
+ let left=frame.x,right=frame.x+frame.width;
+ for(const text of [...root.children].filter(e=>e.localName==='g'&&/(?:^|_)text_\d+$/.test(e.id))){
+  const bounds=text.getBBox();
+  if(!Number.isFinite(bounds.x)||!Number.isFinite(bounds.width)||bounds.width<=0)continue;
+  if(bounds.x<frame.x)left=Math.min(left,bounds.x-padding);
+  if(bounds.x+bounds.width>frame.x+frame.width)right=Math.max(right,bounds.x+bounds.width+padding);
+ }
+ if(left===frame.x&&right===frame.x+frame.width)return null;
+ const expanded=[left,frame.y,right-left,frame.height];
+ // The captured figure background still has its old width. Extend only that
+ // rectangle so the title sits inside the figure, not over the card margins.
+ const background=[...root.children].find(e=>e.localName==='g'&&/(?:^|_)patch_\d+$/.test(e.id));
+ const rectangle=background?.querySelector('path');
+ if(rectangle){const top=expanded[1],bottom=top+expanded[3];
+  rectangle.setAttribute('d',`M ${left} ${bottom} L ${right} ${bottom} L ${right} ${top} L ${left} ${top} z`);
+ }
+ svg.setAttribute('viewBox',expanded.join(' '));
+ return expanded;
+}
 function numericDetails(figure){return figure.artists.map((a,i)=>a?`${i}: ${a.artist_type} · ${a.label}${a.norm?' · '+a.norm.type+' ['+a.norm.vmin+', '+a.norm.vmax+']':''}`:null).filter(Boolean).join('\n');}
 let generation=0, observer=null;
 async function render(){
@@ -80,6 +107,8 @@ async function render(){
    // Separate SVG defs/clip IDs so multiple copies cannot reference another figure.
    const prefix=`f${token}_${index}_`;for(const el of svg.querySelectorAll('*')){if(el.id)el.id=prefix+el.id;for(const attr of [...el.attributes]){let v=attr.value.replace(/url\(#([^)]*)\)/g,(_,id)=>'url(#'+prefix+id+')');if((attr.localName==='href')&&v.startsWith('#'))v='#'+prefix+v.slice(1);if(v!==attr.value)el.setAttributeNS(attr.namespaceURI,attr.name,v);}}
    svg.removeAttribute('width');svg.removeAttribute('height');drawing.append(svg);
+   const expanded=fitFluxTitle(svg,figure);
+   if(expanded)drawing.style.aspectRatio=expanded[2]+'/'+expanded[3];
    // Explicit HTML creation guarantees a Canvas API even when the SVG was
    // parsed in an XML document before being imported into this HTML document.
    for(const old of svg.querySelectorAll('canvas[data-layer]')){const canvas=document.createElement('canvas');canvas.dataset.layer=old.getAttribute('data-layer');canvas.style.cssText=old.getAttribute('style');old.replaceWith(canvas);}
