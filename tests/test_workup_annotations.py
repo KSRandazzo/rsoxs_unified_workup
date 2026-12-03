@@ -35,7 +35,9 @@ class AnnotationConfigTests(unittest.TestCase):
         self.assertEqual(cfg, baseline)
         notes(cfg, ' FINAL ', pol0=' ', pol90='N/A', pol45='none', pol135=' low intensity ')
         metadata = config.get_workup_metadata(cfg)
-        self.assertEqual(metadata['workup_status'], 'final')
+        self.assertEqual(metadata['workup_status'], 'draft')
+        self.assertFalse(metadata['status_recorded'])
+        self.assertEqual(config.get_workup_metadata(cfg, include_status=True)['workup_status'], 'final')
         self.assertTrue(metadata['has_warnings'])
         self.assertEqual([item['warnings'] for item in metadata['scans']],
                          ['none', 'none', 'none', 'low intensity'])
@@ -92,6 +94,17 @@ class AnnotationConfigTests(unittest.TestCase):
         self.assertEqual(scans[135]['warnings'], 'none')
         xr.testing.assert_identical(source, before)
 
+    def test_status_is_available_locally_but_cannot_change_export_annotations(self):
+        cfg = notes(configuration(), 'draft', pol90='low intensity')
+        exported = config.get_workup_metadata(cfg)
+        cfg['processing']['workup']['status'] = 'final'
+        self.assertEqual(config.get_workup_metadata(cfg), exported)
+        self.assertFalse(exported['status_recorded'])
+        with redirect_stdout(io.StringIO()) as stream:
+            local = config.print_workup_metadata(cfg)
+        self.assertEqual(local['workup_status'], 'final')
+        self.assertIn('TOML-only bookkeeping', stream.getvalue())
+
     def test_annotations_do_not_invalidate_numeric_stage_or_anisotropy_review(self):
         cfg = configuration()
         numeric = workflow.numerical_configuration(cfg)
@@ -145,7 +158,8 @@ class AnnotationExportTests(unittest.TestCase):
         current = outputs.build_pair_workup_datasets(**args)
         self.assertEqual(set(old), set(current))
         for name, dataset in current.items():
-            self.assertEqual(dataset.attrs['workup_status'], 'final')
+            self.assertEqual(dataset.attrs['workup_status'], 'draft')
+            self.assertFalse(dataset.attrs['workup_status_recorded'])
             for key in dataset.variables:
                 np.testing.assert_array_equal(dataset[key], old[name][key])
             if '/polarizations/90/' in name:
@@ -169,11 +183,12 @@ class AnnotationExportTests(unittest.TestCase):
             group = next(name for name in groups if name.endswith('/polarizations/90/final_mask'))
             with xr.open_zarr(saved['zarr_store'], group=group, consolidated=True, chunks=None) as dataset:
                 self.assertEqual(dataset.attrs['warnings'], 'low intensity')
-                self.assertEqual(dataset.attrs['workup_status'], 'final')
+                self.assertEqual(dataset.attrs['workup_status'], 'draft')
+                self.assertFalse(dataset.attrs['workup_status_recorded'])
                 self.assertTrue(dataset.attrs['has_warning'])
             notes(args['configuration'], 'draft', pol90='different note')
             row = catalog.build_results_catalog(directory).iloc[0]
-            self.assertEqual(row['workup_status'], 'final')
+            self.assertEqual(row['workup_status'], 'not_recorded')
             self.assertTrue(row['has_warnings'])
             self.assertIn('Scan 42; pol=90°: low intensity', row['scan_warnings'])
             self.assertNotIn('different note', row['scan_warnings'])
@@ -182,7 +197,8 @@ class AnnotationExportTests(unittest.TestCase):
 
     def test_status_filter_and_legacy_unknown_are_not_approval_or_no_warning(self):
         cfg = notes(configuration(), 'final', pol90='Check dark')
-        manifest = {'configuration': cfg, 'workup_metadata': config.get_workup_metadata(cfg)}
+        # Historical exports can still carry their original status labels.
+        manifest = {'configuration': cfg, 'workup_metadata': config.get_workup_metadata(cfg, include_status=True)}
         self.assertEqual(catalog._workup_annotations(manifest)['workup_status'], 'final')
         self.assertIsNone(catalog._workup_annotations({})['has_warnings'])
         self.assertEqual(catalog._workup_annotations({})['workup_status'], 'not_recorded')
@@ -224,7 +240,7 @@ class AnnotationExportTests(unittest.TestCase):
             self.assertNotIn('<script>evil()', source)
             payload = json.loads(source.split('<script id="figure-data" type="application/json">', 1)[1].split('</script>', 1)[0])
             annotation = payload['figures'][0]['annotations']
-            self.assertEqual(annotation['workup_status'], 'final')
+            self.assertEqual(annotation['workup_status'], 'not_recorded')
             self.assertIn(warning, annotation['scan_warnings'])
             self.assertNotIn('new note', annotation['scan_warnings'])
             self.assertIn("warning.textContent=", source)

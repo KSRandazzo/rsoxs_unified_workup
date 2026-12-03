@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 import hashlib
@@ -23,6 +24,24 @@ spec.loader.exec_module(builder)
 
 
 class ReportTests(unittest.TestCase):
+    def test_numerical_gallery_default_path_and_explicit_output(self):
+        script = PROJECT / 'scripts/build_data_figure_report.py'
+        spec = importlib.util.spec_from_file_location('data_gallery_builder', script)
+        gallery = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gallery)
+        empty = pd.DataFrame(columns=['scan_set_id', 'manifest_path'])
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            cases = [([], project / 'reports/figure_review/data_backed_fig_review.html'),
+                     (['--output', str(project / 'custom.html')], project / 'custom.html')]
+            for extra, expected in cases:
+                with patch.object(sys, 'argv', [str(script), '--project', str(project), *extra]), \
+                     patch.object(gallery, 'build_results_catalog', return_value=empty), \
+                     patch.object(gallery, 'select_results', return_value=empty), \
+                     patch.object(gallery, 'build_figure_report', return_value={}) as generate:
+                    gallery.main()
+                self.assertEqual(generate.call_args.args, ([], expected))
+
     def test_packed_float64_and_integer_are_lossless(self):
         values=np.array([1.123456789, np.nan, np.inf, -5.],'<f8')
         data=np.frombuffer(gzip.decompress(base64.b64decode(builder.packed(values))),np.uint8)
@@ -120,6 +139,18 @@ class ReportTests(unittest.TestCase):
                 builder.build(PROJECT,Path(folder),assets=SCRIPT.parent/'ksr_reports',only='stories')
             self.assertTrue((Path(folder)/'anisotropy_stories.html').exists())
             self.assertFalse((Path(folder)/'all_fig_review.html').exists())
+            self.assertFalse((Path(folder)/'figure_review').exists())
+
+    def test_figure_reports_are_separated_from_analysis_reports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ns={'build_results_catalog':lambda _:pd.DataFrame(), 'select_summary_results':lambda *a,**kw:pd.DataFrame()}
+            with patch.object(builder,'helpers',return_value=ns), \
+                 patch.object(builder,'story_payload',return_value={'samples':[]}), \
+                 patch.object(builder,'figure_payload',return_value={'figures':[]}):
+                builder.build(PROJECT,Path(folder),assets=SCRIPT.parent/'ksr_reports',only='all')
+            self.assertTrue((Path(folder)/'figure_review/all_fig_review.html').exists())
+            self.assertFalse((Path(folder)/'all_fig_review.html').exists())
+            self.assertTrue((Path(folder)/'anisotropy_stories.html').exists())
 
     def test_outer_aperture_map_does_not_replace_masked_pixel_map(self):
         from test_anisotropy_summary_notebook import NS, fixture, detector_fixture

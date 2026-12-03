@@ -98,7 +98,8 @@ async function render(){
   revision.textContent=update.metadata_revision?'Metadata revision: '+update.metadata_revision+' · by '+update.metadata_updated_by+' · '+update.metadata_updated_at_utc:'Metadata: original export snapshot';
   if(update.metadata_revision){pre.textContent+='\nMetadata record: '+update.metadata_record+'\nRevision SHA256: '+update.revision_sha256+'\nRecognized sample labels redrawn: '+(figure.metadata_relabel_count||0)+'; other text retains captured wording.';}
   const note=document.createElement('div');note.className='status';
-  note.textContent='Bookkeeping: '+annotations.workup_status+' (not scientific approval)';
+  note.hidden=!['draft','final'].includes(annotations.workup_status);
+  note.textContent='Historical export label: '+annotations.workup_status+' (not current TOML status or scientific approval)';
   const warning=document.createElement('div');warning.className='status'+(annotations.has_warnings?' error':'');
   warning.textContent=(annotations.has_warnings?'WARNING — ':'Scan warnings: ')+annotations.scan_warnings;
   details.append(summary,pre,button);card.append(h,description,revision,note,warning,drawing,status,details);$('gallery').append(card);

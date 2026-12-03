@@ -296,7 +296,7 @@ def _validate_metadata_snapshot(original, snapshot):
     return effective
 
 
-def _metadata_changes(before, after):
+def _metadata_changes(before, after, *, include_status=True):
     """Canonical old/new values for a readable, independently checked audit log."""
     changes = []
     old_sample, new_sample = before["configuration"]["sample"], after["configuration"]["sample"]
@@ -305,7 +305,8 @@ def _metadata_changes(before, after):
             changes.append({"field": f"sample.{key}", "before": old_sample.get(key), "after": new_sample.get(key)})
     old, new = before.get("workup_metadata"), after.get("workup_metadata")
     if old != new:
-        for key in ("workup_status", "status_recorded", "warnings_recorded"):
+        keys = ("workup_status", "status_recorded", "warnings_recorded") if include_status else ("warnings_recorded",)
+        for key in keys:
             if (old or {}).get(key) != (new or {}).get(key):
                 changes.append({"field": f"workup.{key}", "before": (old or {}).get(key), "after": (new or {}).get(key)})
         old_scans = {(r["scan_id"], r["polarization_deg"]): r for r in (old or {}).get("scans", [])}
@@ -352,7 +353,8 @@ def read_export_metadata(manifest_path):
         keys = {"schema_version", "event_id", "scan_set_id", "sample_id", "manifest_sha256",
                 "previous_revision_sha256", "updated_at_utc", "updated_by", "note", "sources",
                 "snapshot", "changes"}
-        if not isinstance(event, dict) or set(event) != keys or event["schema_version"] != 1:
+        if (not isinstance(event, dict) or set(event) != keys
+                or type(event["schema_version"]) is not int or event["schema_version"] not in {1, 2}):
             raise ValueError("Unrecognized metadata revision record")
         if (event["event_id"] != event_path.stem or event["scan_set_id"] != original.get("scan_set_id")
                 or event["sample_id"] != original["configuration"]["sample"].get("sample_id")
@@ -373,7 +375,14 @@ def read_export_metadata(manifest_path):
                     or len(source["sha256"]) != 64 or any(c not in "0123456789abcdef" for c in source["sha256"])):
                 raise ValueError("Invalid source configuration fingerprint")
         updated = _validate_metadata_snapshot(original, event["snapshot"])
-        changes = _metadata_changes(effective, updated)
+        if event["schema_version"] == 2:
+            previous = effective.get("workup_metadata") or {"workup_status": "draft", "status_recorded": False}
+            annotation = updated.get("workup_metadata")
+            if annotation is not None and any(
+                annotation[key] != previous[key] for key in ("workup_status", "status_recorded")
+            ):
+                raise ValueError("TOML-only bookkeeping status cannot be changed by metadata updates")
+        changes = _metadata_changes(effective, updated, include_status=event["schema_version"] == 1)
         if not changes or event["changes"] != changes:
             raise ValueError("Metadata revision change log does not match its values")
         effective = updated

@@ -93,7 +93,8 @@ class MetadataUpdateTests(unittest.TestCase):
         self.assertEqual(previous, fingerprints(self.root))
         fields = {c['field'] for c in preview['changes']}
         self.assertIn('sample.mw_g_mol', fields)
-        self.assertIn('workup.workup_status', fields)
+        self.assertNotIn('workup.workup_status', fields)
+        self.assertNotIn('workup.status_recorded', fields)
         self.assertTrue(any('pol=0°' in field for field in fields))
         result = metadata.publish_metadata_update(preview, updated_by='tester', confirm=True)
         event = json.loads(Path(result['metadata_record']).read_text())
@@ -103,13 +104,64 @@ class MetadataUpdateTests(unittest.TestCase):
         self.assertIn('processing', event['sources'])
         row = catalog._catalog_row(self.path)
         self.assertEqual(row['mw_g_mol'], 900000)
-        self.assertEqual(row['workup_status'], 'final')
+        self.assertEqual(row['workup_status'], 'not_recorded')
         self.assertIn('Low intensity', row['scan_warnings'])
         self.assertEqual(row['review_status'], 'draft')
         effective = catalog.read_export_metadata(self.path)['effective_manifest']
         self.assertEqual(effective['configuration']['processing'], self.manifest['configuration']['processing'])
         self.assertEqual(effective['configuration']['scans'], self.manifest['configuration']['scans'])
         self.assert_scientific_unchanged()
+
+    def test_toml_status_only_is_not_a_metadata_change(self):
+        path = self.cfg / 'processing' / (SCAN + '.toml')
+        path.write_text(path.read_text().replace('status = "draft"', 'status = "final"'))
+        preview = self.preview()
+        self.assertEqual(preview['changes'], [])
+        self.assertFalse(preview['source_processing_differs'])
+        self.assertFalse(preview['snapshot']['workup_metadata']['status_recorded'])
+        with self.assertRaisesRegex(ValueError, 'No metadata changes'):
+            metadata.publish_metadata_update(preview, updated_by='tester', confirm=True)
+        self.assertFalse((self.export / 'metadata_updates').exists())
+
+    def test_old_final_label_survives_new_warning_revision(self):
+        old = deepcopy(self.manifest)
+        old['workup_metadata']['workup_status'] = 'final'
+        old['workup_metadata']['status_recorded'] = True
+        self.path.write_text(json.dumps(old))
+        self.warning_edit()
+        preview = self.preview()
+        self.assertFalse(any(c['field'].startswith('workup.status') or c['field'] == 'workup.workup_status'
+                             for c in preview['changes']))
+        result = metadata.publish_metadata_update(preview, updated_by='tester', confirm=True)
+        self.assertEqual(json.loads(Path(result['metadata_record']).read_text())['schema_version'], 2)
+        self.assertEqual(catalog._catalog_row(self.path)['workup_status'], 'final')
+        self.assertIn('Low intensity', catalog._catalog_row(self.path)['scan_warnings'])
+
+    def test_legacy_status_revision_is_readable_and_next_revision_preserves_it(self):
+        self.sample_edit(notes='First')
+        result = self.publish()
+        path = Path(result['metadata_record'])
+        event = json.loads(path.read_text())
+        event['schema_version'] = 1
+        event['snapshot']['workup_metadata'].update(workup_status='final', status_recorded=True)
+        effective = catalog._validate_metadata_snapshot(self.manifest, event['snapshot'])
+        event['changes'] = catalog._metadata_changes(self.manifest, effective)
+        path.write_text(json.dumps(event))
+        self.assertEqual(catalog._catalog_row(self.path)['workup_status'], 'final')
+        self.sample_edit(notes='Second')
+        self.publish()
+        self.assertEqual(catalog._catalog_row(self.path)['workup_status'], 'final')
+        self.assertEqual(catalog.read_export_metadata(self.path)['metadata_update_count'], 2)
+
+    def test_new_revision_cannot_smuggle_a_status_change(self):
+        self.sample_edit(notes='Updated')
+        result = self.publish()
+        path = Path(result['metadata_record'])
+        event = json.loads(path.read_text())
+        event['snapshot']['workup_metadata'].update(workup_status='final', status_recorded=True)
+        path.write_text(json.dumps(event))
+        with self.assertRaisesRegex(ValueError, 'TOML-only bookkeeping'):
+            catalog.read_export_metadata(self.path)
 
     def test_explicit_confirmation_author_and_no_change_guards(self):
         self.sample_edit(notes='note')

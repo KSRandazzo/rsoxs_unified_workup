@@ -21,7 +21,9 @@ def main():
     if not args.all_samples:
         view = view[view["scan_set_id"].astype(str).str.match(r"^ksr[^_]*_2026apr_")]
     directories = [Path(row["manifest_path"]).parent for _, row in view.iterrows()]
-    summary = build_figure_report(directories, args.output or args.project / "reports" / "data_backed_fig_review.html")
+    summary = build_figure_report(
+        directories, args.output or args.project / "reports" / "figure_review" / "data_backed_fig_review.html",
+    )
     for key, value in summary.items():
         print(f"{key}: {value}")
 

@@ -22,7 +22,7 @@ After the scientific save, the new last cell writes:
 - `<export>/figure_data/workup_sources.ipynb`: source snapshot without outputs.
 - `<export>/figure_data/figure_data.py` and `figure_data_viewer.html`: the capture
   and browser-rendering code used by this archive, with recorded hashes.
-- `reports/<scan_set_id>_data_figures.html`: a self-contained offline report.
+- `reports/figure_review/<scan_set_id>_data_figures.html`: a self-contained offline report.
 
 The old PNG archive cell is independent and now defaults to `SAVE_PNG_FIGURES = False`
 on this experimental branch. Set it to `True` to keep a legacy PNG archive too.
@@ -42,8 +42,10 @@ python scripts/build_data_figure_report.py
 
 It selects the latest export per scan set across all review statuses, then April
 2026 KSR samples. Missing archives are reported, not replaced by older versions.
-The output is `reports/data_backed_fig_review.html`; existing `all_fig_review.html`
+The output is `reports/figure_review/data_backed_fig_review.html`; existing `all_fig_review.html`
 and story reports are not changed. Pass `--all-samples` to include other samples.
+An explicit `--output` path is still honored. Ordinary figure-review reports live
+under `reports/figure_review/`; analysis reports remain directly under `reports/`.
 
 ## What is—and is not—saved
 

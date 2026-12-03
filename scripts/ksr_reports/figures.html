@@ -18,7 +18,7 @@ const add=(select,value,label)=>{const option=document.createElement('option');o
 for(const key of keys)add($('figure'),key,labelOf(key));for(const sample of samples)add($('sample'),sample,sample);
 $('stamp').textContent='Snapshot '+DATA.generatedAt+' · '+DATA.latestRule+' · Includes drafts · No automatic refresh';
 for(const text of DATA.warnings){const p=document.createElement('p');p.textContent=text;$('warnings').append(p);}
-function metadataCaption(f){const m=f.metadata||{},p=document.createElement('p');p.style.cssText='padding:0 16px';p.textContent=(m.description||'')+' · Metadata: '+(m.metadataRevision?m.metadataRevision+' by '+m.metadataUpdatedBy:'original snapshot')+' · Bookkeeping: '+(m.workupStatus||'not recorded')+' · Scan warnings: '+(m.scanWarnings||'not recorded');return p;}
+function metadataCaption(f){const m=f.metadata||{},p=document.createElement('p');p.style.cssText='padding:0 16px';const historical=['draft','final'].includes(m.workupStatus)?' · Historical export label: '+m.workupStatus:'';p.textContent=(m.description||'')+' · Metadata: '+(m.metadataRevision?m.metadataRevision+' by '+m.metadataUpdatedBy:'original snapshot')+historical+' · Scan warnings: '+(m.scanWarnings||'not recorded');return p;}
 function render(){
  const byFigure=$('mode').value==='figure',type=$('scan').value,search=$('search').value.trim().toLowerCase();
  $('figureLabel').hidden=!byFigure;$('sampleLabel').hidden=byFigure;

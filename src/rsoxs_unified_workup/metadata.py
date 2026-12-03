@@ -64,9 +64,16 @@ def preview_metadata_update(export_directory, *, config_dir=None):
     effective = saved["effective_manifest"]
     sample = {key: _sample_value(key, current["sample"][key]) if key in current["sample"]
               else effective["configuration"]["sample"].get(key) for key in METADATA_SAMPLE_FIELDS}
-    snapshot = {"sample": sample, "workup_metadata": config.get_workup_metadata(current)}
+    annotations = config.get_workup_metadata(current)
+    # Preserve a historical export label without consulting today's TOML status.
+    # A warning/descriptor update must never revise draft/final bookkeeping.
+    old_annotations = effective.get("workup_metadata")
+    if old_annotations is not None:
+        for key in ("workup_status", "status_recorded"):
+            annotations[key] = old_annotations[key]
+    snapshot = {"sample": sample, "workup_metadata": annotations}
     proposed = _validate_metadata_snapshot(original, snapshot)
-    changes = _metadata_changes(effective, proposed)
+    changes = _metadata_changes(effective, proposed, include_status=False)
     # Informational only: never copy these settings, even if the source was edited.
     def parameters(configuration):
         processing = dict(configuration.get("processing", {}))
@@ -117,7 +124,7 @@ def publish_metadata_update(preview, *, updated_by, note="", confirm=False):
             if now <= last:
                 now = last + timedelta(microseconds=1)
         event_id = now.strftime("%Y%m%dT%H%M%S%fZ") + "_" + uuid.uuid4().hex
-        event = {"schema_version": 1, "event_id": event_id, "scan_set_id": original["scan_set_id"],
+        event = {"schema_version": 2, "event_id": event_id, "scan_set_id": original["scan_set_id"],
                  "sample_id": fresh["sample_id"], "manifest_sha256": digest,
                  "previous_revision_sha256": fresh["previous_revision_sha256"],
                  "updated_at_utc": now.isoformat(), "updated_by": updated_by.strip(), "note": note.strip(),

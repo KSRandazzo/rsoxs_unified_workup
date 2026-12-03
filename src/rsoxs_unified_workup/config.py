@@ -53,11 +53,12 @@ def _workup_settings(processing):
     return status.strip().casefold(), warnings, "status" in settings
 
 
-def get_workup_metadata(configuration):
+def get_workup_metadata(configuration, *, include_status=False):
     """Resolve polarization notes to logical scans, including shared-run layouts.
 
-    These annotations are independent of numerical processing and export
-    review_status. Missing settings remain a draft, never an implicit final.
+    Only warnings are exported. TOML status is local bookkeeping; include it
+    explicitly for the local setup display, never for exports or revisions.
+    Neutral status fields remain for backward-compatible annotation schemas.
     """
     processing = configuration.get("processing", {})
     status, warnings, recorded = _workup_settings(processing)
@@ -71,7 +72,10 @@ def get_workup_metadata(configuration):
         text = warnings.get(f"pol{pol:g}", "none")
         scans.append({"scan_id": scan_id, "polarization_deg": pol,
                       "warnings": text, "has_warning": text != "none"})
-    return {"workup_status": status, "status_recorded": recorded,
+    if not isinstance(include_status, bool):
+        raise ValueError("include_status must be True or False")
+    return {"workup_status": status if include_status else "draft",
+            "status_recorded": recorded if include_status else False,
             "warnings_recorded": "warnings" in processing.get("workup", {}),
             "has_warnings": any(record["has_warning"] for record in scans), "scans": scans}
 
@@ -93,8 +97,9 @@ def apply_workup_metadata(configuration, scans):
 
 def print_workup_metadata(configuration):
     """Show bookkeeping status and scan-specific warnings without opening arrays."""
-    metadata = get_workup_metadata(configuration)
-    print("Workup bookkeeping status:", metadata["workup_status"], "(not scientific approval)")
+    metadata = get_workup_metadata(configuration, include_status=True)
+    print("TOML-only bookkeeping status:", metadata["workup_status"],
+          "(not scientific approval; not published by metadata updates)")
     for record in metadata["scans"]:
         print(f"Scan {record['scan_id']}; pol={record['polarization_deg']:g}°: warnings: {record['warnings']}")
     return metadata

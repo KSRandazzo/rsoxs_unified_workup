@@ -3,8 +3,8 @@
 # New exports are drafts; approval is a separate review step.
 
 [workup]
-# User bookkeeping only; this does not approve an export.
-status = "draft"  # "draft" while tweaking; "final" when this workup is complete.
+# Local TOML bookkeeping only; not a saved-result or review status.
+status = "draft"  # TOML-only bookkeeping; ignored by exports and metadata updates (not approval).
 
 [workup.warnings]
 # Notes attach to the actual scan at this polarization. Empty = no warning.
@@ -18,7 +18,7 @@ upper_percentile = 99.98
 
 [plotting]
 # Review energies appropriate to this scan's measured energy range.
-energies_ev = [532.0, 535.0]
+energies_ev = [532.6, 535.0, 536.0]
 
 [beamstop]
 center_x = 718
@@ -42,14 +42,14 @@ center_x = 451.6
 center_y = 503.8
 
 [beam_center_fit]
-coarse_search_radius = 2
+coarse_search_radius = 1
 coarse_step = 1
 fine_search_radius = 0.3
 fine_step = 0.1
 # Inspect the fringe at fit_energy before relying on the center fit.
-fit_energy = 535.0
+fit_energy = 536.0
 q_target = 0.032
-q_window_halfwidth = 0.003
+q_window_halfwidth = 0.00565
 chi_half_width_degrees = 45
 postmask_threshold = 1.0
 reflection_mode = "none"
@@ -72,7 +72,7 @@ enabled = true
 # Commented entries are not configured; enable only after review.
 [angular_anisotropy_fit]
 energy_ev = 532.0
-q_value = 0.0185
+q_value = 0.05
 q_bins = 7
 period_degrees = 90
 harmonics = 1

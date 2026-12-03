@@ -41,4 +41,6 @@ Both result locations require a separate backup; Git does not store their data.
 Committing code/configuration does not back up those exports.
 
 Generated HTML report snapshots live under `reports/`, also excluded from
-Git. They do not refresh automatically; retain a separate backup if needed.
+Git. Ordinary figure galleries go in `reports/figure_review/`; analysis reports
+such as `anisotropy_stories.html` and `upenn_summaries.html` stay at the top level.
+They do not refresh automatically; retain a separate backup if needed.

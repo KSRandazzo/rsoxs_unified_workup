@@ -4,7 +4,7 @@ Changing `samples.csv` or a TOML does **not** retroactively edit existing export
 To deliberately revise one saved version, use **Update saved presentation
 metadata** in `browse_results.ipynb`, after selecting its exact `EXPORT_ROW`:
 
-1. Edit/save CSV descriptors, or TOML `[workup]` / `[workup.warnings]` entries.
+1. Edit/save CSV descriptors, or TOML `[workup.warnings]` entries.
 2. Enable `PREVIEW_METADATA_UPDATE` and inspect every old/new value.
 3. Enable `PUBLISH_METADATA_UPDATE`; type `update` to publish, anything else to cancel.
 4. Refresh the catalog/filter cells and explicitly rebuild any HTML reports.
@@ -21,8 +21,12 @@ Numeric values must be positive finite numbers or missing. CSV units remain:
 diameter in nm, Mw/Mn in g/mol, PDI dimensionless. Unknown CSV columns are not
 automatically admitted. Sample IDs and scan/run IDs cannot be relabeled.
 
-Workup: `draft`/`final` status and per-polarization warnings. These are bookkeeping,
-not scientific approval. The current configuration must load successfully and
+Workup: per-polarization warnings only. TOML `status` is local draft/final
+bookkeeping and is ignored by metadata updates. A status-only edit produces no
+revision; warning or descriptor revisions preserve any historical saved label.
+New exports do not use the TOML status to classify results. The original
+configuration snapshot still retains the raw TOML for provenance.
+The current configuration must load successfully and
 refer to the same sample AND run/polarization identities, including shared runs.
 
 No centers, masks, geometry, flux/dark settings, normalization windows, q caps,
@@ -40,6 +44,9 @@ author, optional reason, old/new values, descriptor snapshot, original manifest
 SHA256, prior revision SHA256, and source CSV/TOML paths and fingerprints.
 These records travel with a copied/relocated export. Correct a mistake by
 publishing another event, not editing/deleting an existing one.
+
+New revision records use schema 2, which forbids changes to historical status
+fields. Schema-1 histories remain readable and can receive new schema-2 revisions.
 
 The manifest, Zarr data, PNG archives, numerical figure arrays and drawing
 recipes remain unchanged. Effective metadata is a copy plus verified revisions,
@@ -76,7 +83,7 @@ Example rebuild commands from the project directory and processing environment:
 
 ```bash
 # Latest data-backed figures; --all-samples includes DS and other samples.
-python scripts/build_data_figure_report.py --all-samples --output reports/data_figures.html
+python scripts/build_data_figure_report.py --all-samples --output reports/figure_review/data_figures.html
 
 # KSR stories from saved clean data and report controls.
 python scripts/build_ksr_reports.py --only stories

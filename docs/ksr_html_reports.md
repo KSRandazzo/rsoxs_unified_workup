@@ -8,13 +8,16 @@ conda activate rsoxs_2026_apr_bcfit
 python scripts/build_ksr_reports.py
 ```
 
-Only `reports/all_fig_review.html` and `reports/anisotropy_stories.html` are
+Only `reports/figure_review/all_fig_review.html` and `reports/anisotropy_stories.html` are
 published. Results, masks, configurations and notebooks are not written by
 the generator. Rebuilding replaces these generated reports atomically.
 There are no servers, polling loops, remote scripts, telemetry or automatic
 updates. Files can be opened in a current browser or local HTML preview. They
 contain their own preview images and data; no CDN or other files are needed
 for normal browsing. Optional original-PNG links need the original shared path.
+The figure-review subfolder keeps per-scan galleries separate from analysis
+reports. `--output` selects the report root: figure review goes in its
+`figure_review/` child and stories go directly in that root.
 
 ## All figure review
 

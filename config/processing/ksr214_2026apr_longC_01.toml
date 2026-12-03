@@ -3,8 +3,8 @@
 # New exports are drafts; approval is a separate review step.
 
 [workup]
-# User bookkeeping only; this does not approve an export.
-status = "draft"  # "draft" while tweaking; "final" when this workup is complete.
+# Local TOML bookkeeping only; not a saved-result or review status.
+status = "draft"  # TOML-only bookkeeping; ignored by exports and metadata updates (not approval).
 
 [workup.warnings]
 # Notes attach to the actual scan at this polarization. Empty = no warning.

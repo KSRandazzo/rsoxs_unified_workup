@@ -249,7 +249,7 @@ def build(project, output, assets=None, only='all'):
     ):
         if data is None:
             continue
-        path = output/filename
+        path = output/'figure_review'/filename if filename == 'all_fig_review.html' else output/filename
         publish(path, html_report((assets/template).read_text(), data, engine))
         print(f"Saved {path} ({path.stat().st_size/1e6:.1f} MB)", flush=True)
     return figure_data, story_data
