@@ -96,6 +96,7 @@ class PortableReaderTests(unittest.TestCase):
         # exports; the notebook's default filter is tested separately.
         if cell_id == "catalog-filter-table":
             settings.setdefault("REVIEW_STATUS", None)
+            settings.setdefault("SEARCH", None)
         tree = ast.parse("".join(self.cells[cell_id]["source"]))
         for statement in tree.body:
             if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
@@ -170,6 +171,21 @@ class PortableReaderTests(unittest.TestCase):
         # User filter defaults can change without changing test expectations.
         self.run_cell("catalog-filter-table", LATEST_ONLY=True)
         self.run_cell("catalog-selection")
+
+    def test_april_campaign_search_excludes_other_saved_campaigns(self):
+        april_id = "ksr216_2026apr_repeats_01"
+        self.save_export(april_id)
+        self.save_export("DS_EB1A_2023jul_longC_01")
+        self.save_export("ksr216_2025nov_repeats_01")
+        before = fingerprints(self.results)
+        with unrelated_working_directory(self.unrelated), blocked_imports():
+            self.run_cell("portable-reader-setup")
+            self.run_cell("catalog-refresh", RESULTS_ROOT=str(self.results))
+            self.run_cell("catalog-filter-table", SEARCH="2026APR")
+            self.assertEqual(list(self.namespace["view"].scan_set_id), [april_id])
+            self.run_cell("catalog-selection")
+            self.assertEqual(self.namespace["selected_export"]["scan_set_id"], april_id)
+        self.assertEqual(before, fingerprints(self.results))
 
     def test_self_contained_notebook_and_python_kernel(self):
         # Editors update the kernel label/version when a user selects their
@@ -411,8 +427,16 @@ class PortableReaderTests(unittest.TestCase):
         before = fingerprints(self.results)
         with unrelated_working_directory(self.unrelated), blocked_imports():
             self.browse()
-            # Execute the real default filter, without overriding its status.
+            # Keep the real status default, but clear the user's campaign
+            # search because these synthetic exports have no April token.
             tree = ast.parse("".join(self.cells["catalog-filter-table"]["source"]))
+            for statement in tree.body:
+                if (isinstance(statement, ast.Assign)
+                        and len(statement.targets) == 1
+                        and isinstance(statement.targets[0], ast.Name)
+                        and statement.targets[0].id == "SEARCH"):
+                    statement.value = ast.Constant(value=None)
+            ast.fix_missing_locations(tree)
             with redirect_stdout(io.StringIO()):
                 exec(compile(tree, "<default all-status filter>", "exec"), self.namespace)
             self.assertIsNone(self.namespace["REVIEW_STATUS"])
