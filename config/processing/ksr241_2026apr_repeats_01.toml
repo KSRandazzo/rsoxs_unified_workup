@@ -4,7 +4,7 @@
 
 [workup]
 # Local TOML bookkeeping only; not a saved-result or review status.
-status = "draft"  # TOML-only bookkeeping; ignored by exports and metadata updates (not approval).
+status = "final"  # TOML-only bookkeeping; ignored by exports and metadata updates (not approval).
 
 [workup.warnings]
 # Notes attach to the actual scan at this polarization. Empty = no warning.

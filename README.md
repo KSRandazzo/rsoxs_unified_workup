@@ -16,6 +16,11 @@ and should not be edited for new workups. See [configuration instructions](docs/
 exports. Configured-center approval without fitting and PNG figure archives
 are supported; see [figure archive instructions](docs/notebook_figure_archives.md).
 
+`notebooks/browse_tiled.ipynb` searches the live Tiled beamline scan catalog
+using your BNL account. It reads scan metadata only (no detector images),
+with editable proposal/cycle/sample filters and a scrollable table.
+Use the processing environment for this notebook.
+
 `notebooks/browse_results.ipynb` is an independent, read-only saved-results
 reader. It does not require the workup package or processing environment.
 Use an environment with `requirements-browse.txt` dependencies. It includes

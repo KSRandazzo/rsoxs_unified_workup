@@ -4,14 +4,14 @@
 
 [workup]
 # Local TOML bookkeeping only; not a saved-result or review status.
-status = "draft"  # TOML-only bookkeeping; ignored by exports and metadata updates (not approval).
+status = "final"  # TOML-only bookkeeping; ignored by exports and metadata updates (not approval).
 
 [workup.warnings]
 # Notes attach to the actual scan at this polarization. Empty = no warning.
-pol0 = ""
-pol90 = ""
-pol45 = ""
-pol135 = ""
+pol0 = "STRUCTURE PEAK. 286eV: spikes in diffraction pattern at 0 and 135deg"
+pol90 = "STRUCTURE PEAK. 286eV: spikes in diffraction pattern at 0 and 135deg"
+pol45 = "STRUCTURE PEAK. 286eV: spikes in diffraction pattern at 0 and 135deg"
+pol135 = "STRUCTURE PEAK. 286eV: spikes in diffraction pattern at 0 and 135deg"
 
 [darks]
 upper_percentile = 99.98
@@ -38,17 +38,17 @@ saturation_search_width = 90
 outer_usable_radius = 459
 
 [beam_centers.ksr220_2026apr_longC_01_pair_0_90]
-center_x = 472.85
+center_x = 472.9
 center_y = 514.8
 
 [beam_centers.ksr220_2026apr_longC_01_pair_45_135]
 center_x = 472.85
-center_y = 514.6
+center_y = 514.7
 
 [beam_center_fit]
-coarse_search_radius = 3
+coarse_search_radius = 4
 coarse_step = 1
-fine_search_radius = 0.6
+fine_search_radius = 0.8
 fine_step = 0.1
 # Inspect the fringe at fit_energy before relying on the center fit.
 fit_energy = 284.8
